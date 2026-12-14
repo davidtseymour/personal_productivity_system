@@ -1,0 +1,19 @@
+.log-time-page {
+    max-width: 46rem;
+    margin-inline: 0;
+}
+
+.log-task-fields {
+    container-type: inline-size;
+}
+
+/* The two sidebars leave less space than the viewport breakpoints imply. */
+@container (max-width: 38rem) {
+    .log-task-fields > .row > .col-6 {
+        width: 100%;
+    }
+
+    .log-task-fields .task-times > .col-6 {
+        max-width: 20rem;
+    }
+}
