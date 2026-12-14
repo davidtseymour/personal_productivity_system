@@ -1,4 +1,5 @@
 from sqlalchemy import Engine, text
+from src.data_access.current_task import create_current_tasks_table
 from src.data_access.db import load_sql_engine
 
 # *************** MAIN STRUCTURE ***************
@@ -786,6 +787,7 @@ def init_db() -> None:
 
     # Tasks
     create_task_data_table(engine)
+    create_current_tasks_table(engine)
 
     # Daily Metrics
     create_metric_definitions_table(engine)

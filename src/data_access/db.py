@@ -1,8 +1,9 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 import os
 from typing import Any
 
+from dateutil.relativedelta import relativedelta
 from dotenv import load_dotenv
 import pandas as pd
 from sqlalchemy import Engine, create_engine, text
@@ -222,6 +223,62 @@ def load_recent_task_data(user_id: str, n: int = 5) -> pd.DataFrame:
     return pd.read_sql(query, con=engine, params={"user_id": user_id, "n": int(n)})
 
 
+def load_quick_log_tasks(user_id: str, *, now: datetime | None = None) -> list[dict[str, Any]]:
+    """Rank active task combinations, retaining the latest spelling of each pair."""
+    now = now or datetime.now(timezone.utc)
+    params = {
+        "user_id": user_id,
+        "now": now,
+        "cutoff": now - relativedelta(months=6),
+        "week": now - timedelta(days=7),
+        "month": now - timedelta(days=30),
+        "quarter": now - timedelta(days=90),
+    }
+    sql = text("""
+        WITH ranked AS (
+            SELECT t.category_id, c.category_name, t.task_id, t.created_at,
+                   TRIM(t.subcategory) AS subcategory, TRIM(t.activity) AS activity,
+                   SUM(CASE
+                       WHEN t.created_at >= :week THEN 5
+                       WHEN t.created_at >= :month THEN 3
+                       WHEN t.created_at >= :quarter THEN 2
+                       ELSE 1
+                   END) OVER combination AS score,
+                   ROW_NUMBER() OVER (combination ORDER BY t.created_at DESC, t.task_id DESC) AS position_in_group
+            FROM task_data t
+            JOIN user_categories c ON c.category_id = t.category_id AND c.user_id = t.user_id
+            WHERE t.user_id = :user_id AND c.is_active = TRUE
+              AND t.created_at BETWEEN :cutoff AND :now
+              AND TRIM(t.subcategory) <> '' AND TRIM(t.activity) <> ''
+            WINDOW combination AS (
+                PARTITION BY t.category_id, LOWER(TRIM(t.subcategory)), LOWER(TRIM(t.activity))
+            )
+        )
+        SELECT category_id, category_name, subcategory, activity
+        FROM ranked
+        WHERE position_in_group = 1
+        ORDER BY score DESC, created_at DESC, task_id DESC
+        LIMIT 5
+    """)
+    with load_sql_engine().connect() as conn:
+        return [dict(row) for row in conn.execute(sql, params).mappings()]
+
+
+def load_task_suggestion_counts(user_id: str, category_id: int) -> list[dict[str, Any]]:
+    """Return one row per distinct label pair, without loading notes or individual tasks."""
+    sql = text("""
+        SELECT TRIM(subcategory) AS subcategory, TRIM(activity) AS activity,
+               COUNT(*) AS uses, MAX(task_id) AS latest_id
+        FROM task_data
+        WHERE user_id = :user_id AND category_id = :category_id
+          AND TRIM(subcategory) <> ''
+        GROUP BY TRIM(subcategory), TRIM(activity)
+    """)
+    with load_sql_engine().connect() as conn:
+        rows = conn.execute(sql, {"user_id": user_id, "category_id": category_id})
+        return [dict(row) for row in rows.mappings()]
+
+
 def load_tasks_for_day(user_id: str, selected_date: date | str) -> pd.DataFrame:
     engine = load_sql_engine()
     query = text(
@@ -288,22 +345,22 @@ def load_tasks_for_date_range(
     )
 
 
+INSERT_TASK = text("""
+    INSERT INTO task_data (
+        date, subcategory, activity,
+        start_at, end_at, duration_min, notes, user_id, category_id
+    )
+    VALUES (
+        :date, :subcategory, :activity,
+        :start_at, :end_at, :duration_min, :notes, :user_id, :category_id
+    )
+""")
+
+
 def insert_task(row_dict: dict[str, Any]) -> None:
-    engine = load_sql_engine()
-    with engine.begin() as conn:
-        conn.execute(
-            text("""
-                INSERT INTO task_data (
-                    date, subcategory, activity,
-                    start_at, end_at, duration_min, notes, user_id, category_id
-                )
-                VALUES (
-                    :date, :subcategory, :activity,
-                    :start_at, :end_at, :duration_min, :notes, :user_id, :category_id
-                )
-            """),
-            row_dict,
-        )
+    with load_sql_engine().begin() as conn:
+        conn.execute(INSERT_TASK, row_dict)
+
 
 def update_task(task_id: int, row_dict: dict[str, Any], user_id: str) -> None:
     engine = load_sql_engine()

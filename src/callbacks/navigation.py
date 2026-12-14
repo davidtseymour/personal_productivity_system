@@ -10,7 +10,7 @@ from src.callbacks.overlays import populate_edit_task_modal
 from src.data_access.db import delete_task_sql, load_task_db, update_task
 from src.helpers.task_adapters import task_row_to_form_initial
 from src.helpers.update_events import build_update_event
-from src.layout.navigation import render_today_summary_table
+from src.layout.navigation import render_today_summary_table, sidebar_task_details
 from src.layout.toasts import hide_toast, toast, update_toast
 from src.logic.navigation import get_recent_tasks, get_today_summary_payload
 
@@ -38,25 +38,10 @@ def render_recent_task(df_recent: pd.DataFrame | None) -> Any:
             dbc.ListGroupItem(
                 html.Div(
                     [
-                        # Left content
-                        html.Div(
-                            [
-                                html.Div(
-                                    f"{row['start_at'].strftime('%I:%M %p')} – {row['end_at'].strftime('%I:%M %p')}",
-                                    className="small text-muted",
-                                ),
-                                html.Div(
-                                    f"{row['category']} / {row['subcategory']}",
-                                    className="fw-semibold small",
-                                ),
-                                html.Div(
-                                    row["activity"],
-                                    className="small",
-                                ),
-                            ],
-                            className="flex-grow-1",
+                        sidebar_task_details(
+                            f"{row['start_at'].strftime('%I:%M %p')} – {row['end_at'].strftime('%I:%M %p')}",
+                            row["category"], row["subcategory"], row["activity"],
                         ),
-
                         # Right actions (hidden by default)
                         html.Div(
                             [

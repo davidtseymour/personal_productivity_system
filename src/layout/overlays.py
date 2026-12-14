@@ -4,27 +4,35 @@ import dash_bootstrap_components as dbc
 from src.layout.common_components import create_toast
 
 
-def generate_delete_modal() -> html.Div:
-    return html.Div(
+def task_confirmation(action: str, message: str) -> dbc.Modal:
+    label = action.capitalize()
+    return dbc.Modal(
         [
-            dcc.Store(id="pending-delete-task-id"),
-            dbc.Modal(
-                [
-                    dbc.ModalHeader("Delete task?"),
-                    dbc.ModalBody("This action cannot be undone."),
-                    dbc.ModalFooter(
-                        [
-                            dbc.Button("Cancel", id="cancel-delete", color="secondary", outline=True),
-                            dbc.Button("Delete", id="confirm-delete", color="danger"),
-                        ]
-                    ),
-                ],
-                id="delete-confirm-modal",
-                is_open=False,
-                centered=True,
-            ),
-        ]
+            dbc.ModalHeader(f"{label} task?"),
+            dbc.ModalBody(message),
+            dbc.ModalFooter([
+                dbc.Button("Cancel", id=f"cancel-{action}", color="secondary", outline=True),
+                dbc.Button(label, id=f"confirm-{action}", color="danger"),
+            ]),
+        ],
+        id=f"{action}-confirm-modal",
+        is_open=False,
+        centered=True,
     )
+
+
+def generate_delete_modal() -> html.Div:
+    return html.Div([
+        dcc.Store(id="pending-delete-task-id"),
+        task_confirmation("delete", "This action cannot be undone."),
+    ])
+
+
+def generate_discard_modal() -> html.Div:
+    return html.Div([
+        dcc.Store(id="pending-discard-token"),
+        task_confirmation("discard", "This will stop the timer without saving the time you’ve logged."),
+    ])
 
 
 def generate_edit_task_offcanvas() -> html.Div:

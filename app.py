@@ -4,6 +4,7 @@ import dash_bootstrap_components as dbc
 from src.layout.layout import create_layout
 from src.config.helpers import create_config_dic
 
+from src.callbacks.current_task import register_current_task_callbacks
 from src.callbacks.layout import register_layout_callbacks
 from src.callbacks.pages.daily_task_log import register_daily_task_log_callbacks
 from src.callbacks.pages.task_explorer import register_task_explorer_callbacks
@@ -35,6 +36,7 @@ app.layout = create_layout()
 
 # Register callbacks
 register_layout_callbacks(app)
+register_current_task_callbacks(app)
 register_daily_task_log_callbacks(app)
 register_task_explorer_callbacks(app)
 register_log_time_callbacks(app)

@@ -58,6 +58,7 @@ def register_layout_callbacks(app: Dash) -> None:
         Output("last-update", "data"),
         Output("task-nav-update-store", "data"),
         [
+            Input("last-update-timer", "data"),
             Input("last-update-edit", "data"),
             Input("last-update-delete", "data"),
             Input("last-update-log-time", "data"),
@@ -68,6 +69,6 @@ def register_layout_callbacks(app: Dash) -> None:
     def bump_master_refresh(*_):
         # always change -> guarantees downstream refresh triggers
         refresh_token = datetime.now().isoformat()
-        if ctx.triggered_id in {"last-update-edit", "last-update-delete", "last-update-log-time"}:
+        if ctx.triggered_id in {"last-update-timer", "last-update-edit", "last-update-delete", "last-update-log-time"}:
             return refresh_token, refresh_token
         return refresh_token, no_update

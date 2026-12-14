@@ -6,6 +6,33 @@ from src.helpers.general import validate_time_inputs
 TWO_HOURS_MIN = 120
 
 
+def rank_task_suggestions(rows: list[dict[str, Any]]) -> tuple[list[str], dict[str, list[str]]]:
+    """Combine spelling variants by case, displaying the most recently entered spelling."""
+    categories = {}
+    activities = {}
+
+    def add_label(labels: dict[str, tuple[int, int, str]], label: str, row: dict[str, Any]) -> None:
+        key = label.lower()
+        count, latest, spelling = labels.get(key, (0, -1, label))
+        if row["latest_id"] > latest:
+            latest, spelling = row["latest_id"], label
+        labels[key] = (count + row["uses"], latest, spelling)
+
+    def ranked(labels: dict[str, tuple[int, int, str]]) -> list[str]:
+        return [label for _, _, label in sorted(labels.values(), reverse=True)[:10]]
+
+    for row in rows:
+        subcategory = (row["subcategory"] or "").strip()
+        if not subcategory:
+            continue
+        add_label(categories, subcategory, row)
+        activity = (row["activity"] or "").strip()
+        if activity:
+            add_label(activities.setdefault(subcategory.lower(), {}), activity, row)
+
+    return ranked(categories), {key: ranked(labels) for key, labels in activities.items()}
+
+
 def validate_task_fields(
     start_date: str | None,
     start_time: str | None,

@@ -1,14 +1,24 @@
 from datetime import datetime, timedelta
+import logging
 
-from dash import Dash, Input, Output, State, ctx, no_update
+from dash import ALL, ClientsideFunction, Dash, Input, Output, State, ctx, html, no_update
 from dash.exceptions import PreventUpdate
 import pandas as pd
+from sqlalchemy.exc import SQLAlchemyError
 
-from src.data_access.db import insert_task
-from src.helpers.general import determine_missing_times, get_category_from_id, get_category_id_list, is_valid_date
+from src.data_access.current_task import start_current_task
+from src.data_access.db import insert_task, load_quick_log_tasks, load_task_suggestion_counts
+from src.helpers.general import (
+    combine_datetime,
+    determine_missing_times,
+    get_category_from_id,
+    get_category_id_list,
+    is_valid_date,
+)
 from src.helpers.update_events import build_update_event
+from src.layout.pages.log_time import quick_log_buttons
 from src.layout.toasts import hide_toast, toast, update_toast
-from src.logic.pages.log_time import validate_task_fields
+from src.logic.pages.log_time import rank_task_suggestions, validate_task_fields
 
 
 def _parse_nonnegative_int(raw: str | None) -> int | None:
@@ -41,22 +51,70 @@ def _normalize_duration_parts(hours_raw: str | None, minutes_raw: str | None) ->
     return str(norm_hours), f"{norm_minutes:02d}"
 
 
+def _register_task_suggestions(app: Dash, page: str) -> None:
+    field = {"page": page, "group": "task-input"}
+
+    @app.callback(
+        Output(f"{page}-subcategory-suggestions", "children"),
+        Output(f"{page}-activity-options", "data"),
+        Input({**field, "name": "task-category", "type": "dropdown"}, "value"),
+        Input("user-id", "data"),
+    )
+    def suggest_subcategories(category_id, user_id):
+        if not user_id or category_id in (None, ""):
+            return [], {}
+        rows = load_task_suggestion_counts(user_id, int(category_id))
+        labels, activities = rank_task_suggestions(rows)
+        return [html.Option(value=label) for label in labels], activities
+
+    # Filter locally so typing a subcategory never triggers a database or server request here.
+    app.clientside_callback(
+        ClientsideFunction(namespace="taskSuggestions", function_name="activities"),
+        Output(f"{page}-activity-suggestions", "children"),
+        Input({**field, "name": "task-subcategory", "type": "input"}, "value"),
+        Input(f"{page}-activity-options", "data"),
+    )
+
+
 def register_log_time_callbacks(app: Dash) -> None:
     page = "log-time"
     group = "task-input"
+    _register_task_suggestions(app, page)
+    _register_task_suggestions(app, "edit-modal")
+    _register_task_suggestions(app, "timer-edit")
 
-    # ---------- Update subcategory suggestions ----------
+    category_field = {"page": page, "group": group, "name": "task-category", "type": "dropdown"}
+    subcategory_field = {"page": page, "group": group, "name": "task-subcategory", "type": "input"}
+    activity_field = {"page": page, "group": group, "name": "task-activity", "type": "input"}
+
     @app.callback(
-        Output("subcategory-suggestions", "children"),
-        Input({"page": page, "name": "task-category", "type": "dropdown"}, "value"),
+        Output("quick-log-buttons", "children"),
+        Output("quick-log-tasks", "data"),
+        Input("user-id", "data"),
+        Input("task-nav-update-store", "data"),
     )
-    def update_subcategories(selected_category):
-        if not selected_category:
+    def refresh_quick_log(user_id, _task_update):
+        tasks = load_quick_log_tasks(user_id) if user_id else []
+        return quick_log_buttons(tasks), tasks
+
+    @app.callback(
+        Output(category_field, "value", allow_duplicate=True),
+        Output(subcategory_field, "value", allow_duplicate=True),
+        Output(activity_field, "value", allow_duplicate=True),
+        Input({"page": page, "type": "quick-log", "index": ALL}, "n_clicks"),
+        State("quick-log-tasks", "data"),
+        prevent_initial_call=True,
+    )
+    def fill_quick_log(clicks, tasks):
+        # Dash also fires when the list of buttons is rebuilt.
+        triggered = ctx.triggered_id
+        if not isinstance(triggered, dict) or not tasks:
             raise PreventUpdate
-
-        # Todo: Add subcategory filled text based on and db
-        return []
-
+        index = triggered["index"]
+        if not 0 <= index < min(len(clicks), len(tasks)) or not clicks[index]:
+            raise PreventUpdate
+        task = tasks[index]
+        return task["category_id"], task["subcategory"], task["activity"]
 
     # ---------- Handle form submission: update toast + clear fields ----------
     @app.callback(
@@ -81,6 +139,7 @@ def register_log_time_callbacks(app: Dash) -> None:
         ],
         [
             Input({"page": page, "name": "save-task", "type": "button"}, "n_clicks"),
+            Input({"page": page, "name": "start-task", "type": "button"}, "n_clicks"),
             Input({"page": page, "name": "clear-task", "type": "button"}, "n_clicks"),
             Input({"page": page, "group": group, "name": "start-date", "type": "input"}, "value"),
             Input({"page": page, "group": group, "name": "duration-hours", "type": "input"}, "value"),
@@ -98,6 +157,7 @@ def register_log_time_callbacks(app: Dash) -> None:
     )
     def handle_form_submission(
         nclicks_save,
+        nclicks_start,
         nclicks_clear,
         start_date,
         hours,
@@ -176,7 +236,7 @@ def register_log_time_callbacks(app: Dash) -> None:
                 no_update,
             )
 
-        if source_name not in {"save-task", "clear-task"}:
+        if source_name not in {"save-task", "start-task", "clear-task"}:
             raise PreventUpdate
 
         # Default toast values
@@ -184,7 +244,28 @@ def register_log_time_callbacks(app: Dash) -> None:
         toast_return = update_toast(toast(toast_type))
         update_event = no_update
 
-        if source_name == "save-task":
+        if source_name == "start-task":
+            if not nclicks_start or not user_id:
+                raise PreventUpdate
+            now = datetime.now()
+            started = combine_datetime(start_date, start_time) if start_time else now
+            try:
+                if not category_id or not (subcategory or "").strip() or not (activity or "").strip():
+                    raise ValueError("Choose a category and enter a subcategory and activity.")
+                if end_time or hours or minutes:
+                    raise ValueError("Clear the end time and duration before starting a timer.")
+                if not started or started > now:
+                    raise ValueError("Enter a valid start date and time no later than now.")
+                start_current_task(user_id, int(category_id), subcategory.strip(), activity.strip(), notes, started)
+            except ValueError as exc:
+                return True, str(exc), "warning", *(no_update,) * 11
+            except SQLAlchemyError:
+                logging.exception("Unable to start current task")
+                return True, "Could not start the timer. Check the database connection.", "danger", *(no_update,) * 11
+            toast_return = True, "Task started", "success"
+            update_event = build_update_event(event_type="start", entity="task", user_id=user_id, date=started)
+
+        elif source_name == "save-task":
 
             # --- 1. Run field-level validation ---
             invalid_flags = validate_task_fields(

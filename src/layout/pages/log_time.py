@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from dash import dcc, html
@@ -72,7 +72,7 @@ def create_task_inputs(
                                     width=6,
                                 ),
                             ],
-                            className="g-3",
+                            className="g-2",
                         ),
                     ],
                     width=6,
@@ -99,13 +99,13 @@ def create_task_inputs(
                                     width=6,
                                 ),
                             ],
-                            className="g-3",
+                            className="g-2",
                         ),
                     ],
                     width=6,
                 ),
             ],
-            className="mb-3",
+            className="mb-3 gy-2 task-times",
         ),
 
         # ---------------------- Duration ----------------------
@@ -153,12 +153,21 @@ def create_task_inputs(
                             children="",
                         ),
                     ],
-                    width=6,
+                    width=12,
                 ),
             ],
             className="mb-3",
         ),
 
+        *task_detail_inputs(page, user_id, values),
+    ]
+
+
+def task_detail_inputs(
+    page: str, user_id: str, values: dict[str, Any], width: int = 6,
+) -> list[Any]:
+    group = "task-input"
+    return [
         # ---------------------- Category / Subcategory ----------------------
         dbc.Row(
             [
@@ -170,7 +179,7 @@ def create_task_inputs(
                         placeholder="Select category",
                         value=values["category_id"],
                     ),
-                    col_width=6,
+                    col_width=width,
                     label_width="6.875rem",
                 ),
             ]
@@ -184,17 +193,14 @@ def create_task_inputs(
                             id={"page": page, "group": group, "name": "task-subcategory", "type": "input"},
                             type="text",
                             placeholder="Enter subcategory",
-                            list="subcategory-suggestions",  # must be a string for HTML datalist
+                            list=f"{page}-subcategory-suggestions",
+                            autoComplete="off",
                             value=values["subcategory"],
                         ),
-                        # NOTE: datalist needs a plain string id so the 'list' attribute works correctly
-                        # Todo: Update datalist based on db
-                        html.Datalist(
-                            id="subcategory-suggestions",
-                            children=[],
-                        ),
+                        html.Datalist(id=f"{page}-subcategory-suggestions"),
+                        dcc.Store(id=f"{page}-activity-options"),
                     ],
-                    col_width=6,
+                    col_width=width,
                     label_width="6.875rem",
                 ),
             ]
@@ -205,13 +211,18 @@ def create_task_inputs(
             [
                 labeled_control_row(
                     "Activity",
-                    dbc.Input(
-                        id={"page": page, "group": group, "name": "task-activity", "type": "input"},
-                        type="text",
-                        placeholder="Enter activity",
-                        value=values["activity"],
-                    ),
-                    col_width=6,
+                    [
+                        dbc.Input(
+                            id={"page": page, "group": group, "name": "task-activity", "type": "input"},
+                            type="text",
+                            placeholder="Enter activity",
+                            list=f"{page}-activity-suggestions",
+                            autoComplete="off",
+                            value=values["activity"],
+                        ),
+                        html.Datalist(id=f"{page}-activity-suggestions"),
+                    ],
+                    col_width=width,
                     label_width="6.875rem",
                 ),
             ]
@@ -238,6 +249,54 @@ def create_task_inputs(
     ]
 
 
+def current_task_editor(user_id: str, task: dict[str, Any]) -> dbc.ModalBody:
+    started = datetime.fromtimestamp(task["started_epoch"])
+    return dbc.ModalBody([
+        html.H5("Edit Current Task"),
+        dcc.Store(id="timer-edit-original", data={
+            "token": task["token"], "start": started.isoformat(timespec="minutes"),
+        }),
+        dbc.Label("Start time"),
+        dbc.Row([
+            dbc.Col(dbc.Input(id="timer-edit-date", type="date", value=started.date().isoformat())),
+            dbc.Col(dbc.Input(id="timer-edit-time", type="time", value=started.strftime("%H:%M"))),
+        ], className="g-2 mb-3"),
+        *task_detail_inputs("timer-edit", user_id, normalize_task_values(task), width=12),
+        html.Div(id="timer-edit-error", role="alert", className="text-danger small mb-2"),
+        html.Div([
+            dbc.Button("Cancel", id="timer-edit-cancel", color="secondary", className="me-2"),
+            dbc.Button("Save Changes", id="timer-edit-save", color="primary"),
+        ], className="d-flex justify-content-end"),
+    ])
+
+
+def quick_log_buttons(tasks: list[dict[str, Any]]) -> list[Any]:
+    if not tasks:
+        return []
+
+    buttons = [
+        dbc.Button(
+            [
+                html.Span(task["activity"], className="d-block fw-semibold"),
+                html.Small(f'{task["category_name"]} / {task["subcategory"]}'),
+            ],
+            id={"page": "log-time", "type": "quick-log", "index": index},
+            type="button",
+            n_clicks=0,
+            color="secondary",
+            outline=True,
+            size="sm",
+            className="text-start text-break",
+        )
+        for index, task in enumerate(tasks)
+    ]
+    return [
+        html.H6("Quick Log"),
+        html.Div(buttons, className="d-flex flex-wrap gap-2"),
+
+    ]
+
+
 def create_task_form(user_id: str) -> dbc.Container:
     page = "log-time"
 
@@ -248,12 +307,18 @@ def create_task_form(user_id: str) -> dbc.Container:
                     dbc.Form(
                         [
                             html.H5("Log Time"),
+                            dcc.Store(id="quick-log-tasks"),
+                            dbc.Row(
+                                dbc.Col(id="quick-log-buttons", width=12),
+                                className="mb-3",
+                            ),
                             dbc.Row(
                                 dbc.Col(
                                     [
                                         *create_task_inputs(page, user_id),
                                     ],
-                                    width=8,
+                                    width=12,
+                                    className="log-task-fields",
                                 ),
                             ),
 
@@ -268,6 +333,15 @@ def create_task_form(user_id: str) -> dbc.Container:
                                             className="me-2",
                                         ),
                                         dbc.Button(
+                                            "Start Task",
+                                            id={"page": page, "name": "start-task", "type": "button"},
+                                            type="button",
+                                            color="secondary",
+                                            outline=True,
+                                            title="Start now or use the start time above",
+                                            className="me-2",
+                                        ),
+                                        dbc.Button(
                                             "Clear Task",
                                             id={"page": page, "name": "clear-task", "type": "button"},
                                             color="secondary",
@@ -279,6 +353,9 @@ def create_task_form(user_id: str) -> dbc.Container:
                                 className="mb-3",
                             ),
 
+                            dbc.FormText(
+                                "To start now, leave the time and duration fields blank."
+                            ),
                             # ---------------------- Toast ----------------------
                             create_toast(page, "save-task", "Log Time", icon="success"),
                         ]
@@ -288,5 +365,5 @@ def create_task_form(user_id: str) -> dbc.Container:
             ),
         ],
         fluid=True,
-        className="p-0",
+        className="p-0 log-time-page",
     )

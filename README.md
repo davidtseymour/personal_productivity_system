@@ -10,6 +10,25 @@ This project is a lightweight Dash app that supports:
 
 It’s designed around a simple idea: keep the UI fast, keep the data model explicit, and make it easy to extend.
 
+## Timing a task
+
+On Log Time, choose a Quick Log preset or enter a category, subcategory and activity.
+Leave the end time and duration empty. Click **Start Task** to begin now, or supply
+a start date and time to include work already underway. Notes carry over when you stop.
+
+The sidebar shows the running task across pages. Use the **pencil** to edit its
+category, subcategory, activity, notes or start time while the timer runs. Saving
+preserves the exact start unless you change the date or time. The **Stop** icon
+saves the updated task to the task log.
+**Discard** asks for confirmation and removes the timer without logging time.
+You can still use **Save Task** to enter completed work while a timer runs.
+If you started or stopped the task in another tab, refresh the sidebar to sync it.
+
+The app creates the PostgreSQL table `current_tasks` on first use. Its primary key
+allows one timer per user. Only completed tasks enter analytics. The app keeps
+the actual start and stop timestamps, rounds elapsed time to the nearest minute
+(minimum one minute), and assigns overnight tasks to the start date.
+
 ## Current status
 - Core app and UI are in place.
 - The repository is intentionally **sanitized** (no personal data, no credentials).

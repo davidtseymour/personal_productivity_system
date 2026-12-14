@@ -122,9 +122,70 @@ def create_left_navigation() -> html.Div:
     )
 
 
+def sidebar_heading(title: str) -> html.Div:
+    return html.Div(title, className="fw-semibold fs-5 text-center mb-2")
+
+
+def sidebar_task_details(time_label: str, category: str, subcategory: str, activity: str) -> html.Div:
+    return html.Div(
+        [
+            html.Div(time_label, className="small text-muted"),
+            html.Div(f"{category} / {subcategory}", className="fw-semibold small"),
+            html.Div(activity, className="small"),
+        ],
+        className="flex-grow-1 text-break",
+    )
+
+
+def create_current_task_component() -> html.Div:
+    return html.Div([
+        sidebar_heading("Current Task"),
+        html.Div(id="current-task-details"),
+        html.Div([
+            html.Time(
+                id="current-task-elapsed",
+                className="fw-semibold me-auto",
+                style={"fontVariantNumeric": "tabular-nums"},
+                title="Elapsed time",
+            ),
+            dbc.Button(
+                [
+                    html.I(className="bi bi-stop-circle text-primary"),
+                    html.Span("Stop and save task", className="visually-hidden"),
+                ],
+                id="current-task-stop",
+                className="icon-action-btn",
+                title="Stop and save task",
+            ),
+            dbc.Button(
+                [html.I(className="bi bi-pencil"), html.Span("Edit current task", className="visually-hidden")],
+                id="current-task-edit",
+                className="icon-action-btn",
+                title="Edit current task",
+            ),
+            dbc.Button(
+                [html.I(className="bi bi-trash"), html.Span("Discard task", className="visually-hidden")],
+                id="current-task-discard",
+                className="icon-action-btn",
+                title="Discard task",
+            ),
+        ], className="d-flex align-items-center gap-2 border-top mt-2 pt-2"),
+    ])
+
+
 def create_right_sidebar() -> html.Div:
     return html.Div(
         [
+            dcc.Store(id="current-task"),
+            dcc.Interval(id="current-task-clock", interval=1000, disabled=True),
+            dcc.Store(id="last-update-timer"),
+            create_toast("nav", "current-task", "Current Task"),
+            dbc.Card(
+                dbc.CardBody(create_current_task_component()),
+                id="current-task-card",
+                className="mb-2 rounded-3 shadow-sm",
+                style={"display": "none"},
+            ),
             dbc.Card(
                 dbc.CardBody(create_daily_summary_component()),
                 id="card-daily-summary",
@@ -147,10 +208,7 @@ def create_daily_summary_component() -> html.Div:
         [
             html.Div(
                 [
-                    html.Div(
-                        "Today's Summary",
-                        className="fw-semibold fs-5 text-center mb-2",
-                    ),
+                    sidebar_heading("Today's Summary"),
                     dbc.Button(
                         html.I(className="bi bi-arrow-repeat fs-5"),
                         id="update-summary-tasks",
@@ -174,7 +232,7 @@ def create_daily_summary_component() -> html.Div:
 def create_recent_tasks_component() -> html.Div:
     return html.Div(
         [
-            html.Div("Recent Tasks", className="fw-semibold fs-5 text-center mb-2"),
+            sidebar_heading("Recent Tasks"),
             html.Div(id="today-recent-tasks-sidebar"),
             create_toast("nav", "delete-task", "Delete Task", icon="success"),
             create_toast("nav", "edit-task", "Edit Task", icon="success"),

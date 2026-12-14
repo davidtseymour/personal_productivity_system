@@ -28,9 +28,22 @@ textarea::placeholder {
 
 /* assets/custom.css */
 
-/* Orange outline for warnings without invalid state */
+:root {
+  --input-warning-color: orange;
+}
+
+#current-task-edit .bi-pencil,
+#today-recent-tasks-sidebar .bi-pencil {
+  color: var(--input-warning-color);
+}
+
+#current-task-discard .bi-trash,
+#today-recent-tasks-sidebar .bi-trash {
+  color: var(--bs-form-invalid-border-color, var(--bs-danger));
+}
+
 input.warning {
-  border-color: orange !important;
+  border-color: var(--input-warning-color) !important;
   box-shadow: 0 0 0 0.2rem rgba(255,165,0,0.25) !important;
 }
 
