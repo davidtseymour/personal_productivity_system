@@ -3,6 +3,7 @@ from datetime import datetime
 from dash import Dash, Input, Output, ctx, html, no_update
 import dash_bootstrap_components as dbc
 
+from src.layout.pages.calendar import create_calendar_page
 from src.layout.pages.daily_metrics import create_daily_metrics_page
 from src.layout.pages.daily_task_log import create_daily_task_log_page
 from src.layout.pages.task_explorer import create_task_explorer_page
@@ -25,6 +26,8 @@ def register_layout_callbacks(app: Dash) -> None:
         # Tracking
         if pathname in ("/", "/log_time"): # default log_time
             return create_task_form(user_id)
+        if pathname == "/calendar":
+            return create_calendar_page()
         if pathname in ("/daily_task_log", "/daily_tasks"):
             return create_daily_task_log_page(user_id)
         if pathname == "/task_explorer":
@@ -59,6 +62,7 @@ def register_layout_callbacks(app: Dash) -> None:
         Output("task-nav-update-store", "data"),
         [
             Input("last-update-timer", "data"),
+            Input("last-update-calendar", "data"),
             Input("last-update-edit", "data"),
             Input("last-update-delete", "data"),
             Input("last-update-log-time", "data"),
@@ -69,6 +73,6 @@ def register_layout_callbacks(app: Dash) -> None:
     def bump_master_refresh(*_):
         # always change -> guarantees downstream refresh triggers
         refresh_token = datetime.now().isoformat()
-        if ctx.triggered_id in {"last-update-timer", "last-update-edit", "last-update-delete", "last-update-log-time"}:
+        if ctx.triggered_id in {"last-update-calendar", "last-update-timer", "last-update-edit", "last-update-delete", "last-update-log-time"}:
             return refresh_token, refresh_token
         return refresh_token, no_update

@@ -6,7 +6,7 @@ from typing import Any
 from dateutil.relativedelta import relativedelta
 from dotenv import load_dotenv
 import pandas as pd
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Date, DateTime, Engine, create_engine, text
 
 load_dotenv()
 
@@ -121,6 +121,23 @@ def load_daily_metrics_base_for_view_trend(user_id: str) -> pd.DataFrame:
     return pd.read_sql(sql, engine, params={"user_id": user_id})
 
 # Weekly summary task tables
+
+def load_calendar_tasks(user_id: str, start: date, end: date) -> pd.DataFrame:
+    """Include tasks crossing either boundary of the half-open calendar window."""
+    query = text("""
+        SELECT t.task_id, t.category_id, c.category_name AS category,
+               t.subcategory, t.activity, t.start_at, t.end_at
+        FROM task_data t
+        LEFT JOIN user_categories c ON c.user_id = t.user_id AND c.category_id = t.category_id
+        WHERE t.user_id = :user_id AND t.start_at < :end AND t.end_at > :start
+        ORDER BY t.start_at, t.task_id
+    """)
+    return pd.read_sql(query, load_sql_engine(), params={
+        "user_id": user_id,
+        "start": datetime.combine(start, datetime.min.time()),
+        "end": datetime.combine(end, datetime.min.time()),
+    })
+
 
 def load_weekly_summary_table_dailies(
     user_id: str,
@@ -365,7 +382,7 @@ def insert_task(row_dict: dict[str, Any]) -> None:
 def update_task(task_id: int, row_dict: dict[str, Any], user_id: str) -> None:
     engine = load_sql_engine()
     with engine.begin() as conn:
-        conn.execute(
+        result = conn.execute(
             text("""
                 UPDATE task_data
                 SET
@@ -377,14 +394,33 @@ def update_task(task_id: int, row_dict: dict[str, Any], user_id: str) -> None:
                     end_at = :end_at,
                     duration_min = :duration_min,
                     notes = :notes,
-                    updated_at = NOW()
-                WHERE task_id = :task_id
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE task_id = :task_id AND user_id = :user_id
             """),
             {
                 **row_dict,
-                "task_id": task_id,
+                "task_id": task_id, "user_id": user_id,
             },
         )
+        if not result.rowcount:
+            raise ValueError("This task is no longer available.")
+
+
+def change_task_times(user_id: str, task: dict[str, Any], times: dict[str, Any]) -> None:
+    """A drag must not overwrite notes, labels, or another tab's timing changes."""
+    with load_sql_engine().begin() as conn:
+        result = conn.execute(text("""
+            UPDATE task_data
+            SET date = :date, start_at = :start_at, end_at = :end_at,
+                duration_min = :duration_min, updated_at = CURRENT_TIMESTAMP
+            WHERE user_id = :user_id AND task_id = :task_id
+              AND start_at = :old_start AND end_at = :old_end
+        """), {
+            **times, "user_id": user_id, "task_id": task["task_id"],
+            "old_start": task["start_at"], "old_end": task["end_at"],
+        })
+        if result.rowcount != 1:
+            raise ValueError("This task has changed. Refresh the calendar before adjusting it.")
 
 
 def bulk_update_tasks(
@@ -448,7 +484,7 @@ def bulk_update_tasks(
 
     return int(result.rowcount or 0)
 
-def load_task_db(task_id: int) -> dict:
+def load_task_db(task_id: int, user_id: str) -> dict:
     engine = load_sql_engine()
 
     with engine.begin() as conn:
@@ -465,9 +501,9 @@ def load_task_db(task_id: int) -> dict:
                     duration_min,
                     notes
                 FROM task_data
-                WHERE task_id = :task_id
-            """),
-            {"task_id": task_id},
+                WHERE task_id = :task_id AND user_id = :user_id
+            """).columns(date=Date(), start_at=DateTime(), end_at=DateTime()),
+            {"task_id": task_id, "user_id": user_id},
         ).mappings().one()
 
     return dict(result)
@@ -571,13 +607,30 @@ def get_daily_metrics_for_date(metric_date: date | str, user_id: str) -> dict[st
 
     return {row["metric_key"]: row["value_num"] for row in rows}
 
-def delete_task_sql(task_id: int) -> None:
-    engine = load_sql_engine()
-    with engine.begin() as conn:
-        conn.execute(
-            text("DELETE FROM task_data WHERE task_id = :task_id"),
-            {"task_id": task_id},
+def delete_task_sql(task_id: int, user_id: str) -> None:
+    with load_sql_engine().begin() as conn:
+        result = conn.execute(
+            text("DELETE FROM task_data WHERE task_id = :task_id AND user_id = :user_id"),
+            {"task_id": task_id, "user_id": user_id},
         )
+        if not result.rowcount:
+            raise ValueError("This task is no longer available.")
+
+
+def overlapping_tasks(
+    user_id: str, start: datetime, end: datetime, task_id: int | None,
+) -> list[dict[str, Any]]:
+    """Touching endpoints are allowed. Exclude the entry being edited."""
+    query = text("""
+        SELECT task_id, activity FROM task_data
+        WHERE user_id = :user_id AND task_id <> :exclude
+          AND start_at < :end AND end_at > :start
+        ORDER BY task_id
+    """)
+    with load_sql_engine().connect() as conn:
+        rows = conn.execute(query, {"user_id": user_id, "exclude": task_id or -1, "start": start, "end": end})
+        return [dict(row) for row in rows.mappings()]
+
 
 def get_user_id(username: str) -> str:
     engine = load_sql_engine()

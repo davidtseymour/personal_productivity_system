@@ -127,7 +127,7 @@ def register_navigation_callbacks(app: Dash) -> None:
                 raise PreventUpdate
 
             task_id = triggered_id["task_id"]
-            task_db = load_task_db(task_id)
+            task_db = load_task_db(task_id, user_id)
             initial = task_row_to_form_initial(task_db)
             edit_task_layout = populate_edit_task_modal(user_id,initial)
 
@@ -175,9 +175,10 @@ def register_navigation_callbacks(app: Dash) -> None:
             Input("cancel-delete", "n_clicks"),
         ],
         State("pending-delete-task-id", "data"),
+        State("user-id", "data"),
         prevent_initial_call=True,
     )
-    def delete_modal_controller(delete_clicks, confirm_clicks, cancel_clicks, pending_task_id):
+    def delete_modal_controller(delete_clicks, confirm_clicks, cancel_clicks, pending_task_id, user_id):
         triggered = ctx.triggered_id
         if triggered is None:
             raise PreventUpdate
@@ -199,7 +200,7 @@ def register_navigation_callbacks(app: Dash) -> None:
         if triggered == "confirm-delete":
             if pending_task_id is None:
                 raise PreventUpdate
-            delete_task_sql(pending_task_id)
+            delete_task_sql(pending_task_id, user_id)
             t = toast("TIME_ENTRY_DELETED")
             update_event = build_update_event(
                 event_type="delete",

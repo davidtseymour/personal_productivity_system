@@ -77,3 +77,31 @@ Create a `.env` file (not committed) with:
 python app.py
 ```
 
+## Calendar
+
+Open **Tracking → Calendar** for a week of timed tasks, starting on
+Monday. **Last Week** shows the previous Monday through Sunday. **Last 7 Days**
+ends yesterday. Choose a custom start date or click a day heading to start
+a seven-day range there. The month picker jumps to the first of the selected
+month. Use the left and right arrow keys to move by seven days, or press
+**T** for **Today**.
+
+Click an empty slot for a 30-minute entry, drag up or down within one day to
+select a range in 15-minute increments, or use **Add Task**. You can fine-tune
+the times and choose a Quick Log preset before saving. Entries must end by now.
+If another task overlaps, review the warning and choose **Save Anyway** to keep both.
+
+To start a timer, turn on **In progress** in **Add Task**. Leave today's
+start time blank to start now, or set the time you began. Selecting a slot
+on the grid keeps its start time. Choose **Start Task** and use the sidebar
+to edit, stop or discard the timer. Only one timer can run at a time.
+
+Drag a completed task to move it to another time or day. Drag its top or
+bottom edge to change the start or end. Drops snap to 15-minute increments
+and save immediately unless there is an overlap. Press **Escape** during a
+drag to cancel. **Undo** (Ctrl+Z or Cmd+Z) reverses the last move or resize
+while the calendar is open.
+
+Click a block to edit it or delete it with confirmation. Both parts of an
+overnight entry open the same task. A dashed outline marks a running task.
+Click it to edit the timer without stopping it. Weekly Summary remains under Analytics.

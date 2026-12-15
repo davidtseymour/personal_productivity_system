@@ -103,6 +103,7 @@ def create_task_inputs(
                         ),
                     ],
                     width=6,
+                    className="task-end",
                 ),
             ],
             className="mb-3 gy-2 task-times",
@@ -156,7 +157,7 @@ def create_task_inputs(
                     width=12,
                 ),
             ],
-            className="mb-3",
+            className="mb-3 task-duration",
         ),
 
         *task_detail_inputs(page, user_id, values),
@@ -270,7 +271,7 @@ def current_task_editor(user_id: str, task: dict[str, Any]) -> dbc.ModalBody:
     ])
 
 
-def quick_log_buttons(tasks: list[dict[str, Any]]) -> list[Any]:
+def quick_log_buttons(tasks: list[dict[str, Any]], page: str = "log-time") -> list[Any]:
     if not tasks:
         return []
 
@@ -280,7 +281,7 @@ def quick_log_buttons(tasks: list[dict[str, Any]]) -> list[Any]:
                 html.Span(task["activity"], className="d-block fw-semibold"),
                 html.Small(f'{task["category_name"]} / {task["subcategory"]}'),
             ],
-            id={"page": "log-time", "type": "quick-log", "index": index},
+            id={"page": page, "type": "quick-log", "index": index},
             type="button",
             n_clicks=0,
             color="secondary",

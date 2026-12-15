@@ -24,8 +24,9 @@ def register_current_task_callbacks(app: Dash) -> None:
         Input("last-update-timer", "data"),
         Input("update-summary-tasks", "n_clicks"),
         Input("timer-edit-saved", "data"),
+        Input("last-update-calendar", "data"),
     )
-    def refresh_timer(user_id, _log_event, _timer_event, _refresh, _edited=None):
+    def refresh_timer(user_id, _log_event, _timer_event, _refresh, _edited=None, _calendar=None):
         task = load_current_task(user_id) if user_id else None
         if not task:
             return None, [], {"display": "none"}, True

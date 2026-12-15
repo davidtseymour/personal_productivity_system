@@ -1,0 +1,184 @@
+.week-scroll {
+    overflow: auto;
+    max-height: clamp(22rem, 100vh - 17rem, 54rem);
+    border: 1px solid var(--bs-border-color);
+    border-radius: .5rem;
+    scroll-padding: 4rem 0 0 4rem;
+}
+.week-grid {
+    --hour: 4rem;
+    display: grid;
+    grid-template-columns: 3.5rem repeat(7, minmax(6.5rem, 1fr));
+    grid-template-rows: auto calc(24 * var(--hour));
+    font-size: .8125rem;
+    font-variant-numeric: tabular-nums;
+}
+.week-heading {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--bs-light);
+    padding: .45rem 0;
+    text-align: center;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+.week-heading.today {
+    color: var(--bs-primary);
+    background: var(--bs-primary-bg-subtle, #e7f1ff);
+    box-shadow: inset 0 -.125rem var(--bs-primary);
+}
+.week-corner {
+    left: 0;
+    z-index: 5;
+    align-content: center;
+    color: var(--bs-secondary-color);
+}
+.week-hours {
+    position: sticky;
+    left: 0;
+    z-index: 4;
+    background: var(--bs-body-bg);
+    color: var(--bs-secondary-color);
+    font-size: .75rem;
+}
+.week-hours span {
+    position: absolute;
+    right: .5rem;
+}
+.week-day {
+    position: relative;
+    min-width: 0;
+    overflow: hidden;
+    border-left: 1px solid var(--bs-border-color);
+    background-image: linear-gradient(to bottom, var(--bs-border-color) 1px, transparent 1px);
+    background-size: 100% var(--hour);
+}
+.week-day::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(var(--bs-border-color) 1px, transparent 1px)
+        0 calc(var(--hour) / 2) / 100% var(--hour);
+    mask: linear-gradient(to right, black 55%, transparent 55%) 0 0 / .5rem 100%;
+}
+.week-day.today {
+    background-color: rgba(var(--bs-primary-rgb), .035);
+}
+.week-now {
+    position: absolute;
+    inset-inline: 0;
+    z-index: 2;
+    pointer-events: none;
+    color: black;
+    height: 3px;
+    background: repeating-linear-gradient(to right, currentColor 0 10px, transparent 10px 14px);
+    transform: translateY(-50%);
+}
+.week-now::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: .625rem;
+    height: .625rem;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 0 2px var(--bs-body-bg);
+}
+.week-block {
+    position: absolute;
+    overflow: hidden;
+    min-height: .25rem;
+    padding-inline: .25rem;
+    line-height: 1rem;
+    font-size: .75rem;
+    border-left: .2rem solid var(--category);
+    background: color-mix(in srgb, var(--category) 28%, var(--bs-body-bg));
+    border-radius: .25rem;
+    box-shadow: inset 0 0 0 1px var(--bs-body-bg);
+}
+.week-block > div {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.week-block.running {
+    outline: 2px dashed var(--bs-primary);
+    outline-offset: -2px;
+}
+.week-block:hover, .week-block:focus-visible {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: -2px;
+    z-index: 1;
+}
+
+/* Only show complete lines inside short or overlapping entries. */
+.week-block {
+    container-type: size;
+}
+@container (height < 3rem) or (width < 5rem) {
+    .week-block > div:nth-child(3) { display: none; }
+}
+@container (height < 2rem) {
+    .week-block > div:nth-child(2) { display: none; }
+}
+@container (height < 1rem) {
+    .week-block > div { display: none; }
+}
+
+.week-day {
+    cursor: crosshair;
+    user-select: none;
+}
+button.week-block {
+    cursor: pointer;
+    border-block: 0;
+    border-right: 0;
+    color: inherit;
+    text-align: left;
+    padding-block: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+}
+.week-selection {
+    position: absolute;
+    inset-inline: 0;
+    z-index: 3;
+    pointer-events: none;
+    background: rgba(var(--bs-primary-rgb), .17);
+    border: 1px solid var(--bs-primary);
+    border-radius: .25rem;
+    font-size: .75rem;
+    font-weight: 600;
+}
+button.week-heading {
+    color: inherit;
+    border-inline: 0;
+    border-top: 0;
+}
+button.week-heading:hover {
+    text-decoration: underline;
+}
+button.week-block:not(.running) {
+    touch-action: none;
+    cursor: grab;
+}
+.week-grip {
+    position: absolute;
+    inset-inline: 0;
+    height: min(25%, 6px);
+    cursor: ns-resize;
+}
+.week-grip[data-edge="start"] { top: 0; }
+.week-grip[data-edge="end"] { bottom: 0; }
+.week-grip:hover { background: var(--bs-primary); }
+.week-block.dragging {
+    opacity: .4;
+    cursor: grabbing;
+}
+#calendar-fields.timer-mode .task-end,
+#calendar-fields.timer-mode .task-duration {
+    display: none;
+}

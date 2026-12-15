@@ -21,6 +21,7 @@ def create_layout() -> dbc.Container:
 
 
             dcc.Store(id="last-update", data={}), # Master updater
+            dcc.Store(id="last-update-calendar", data={}),
             dcc.Store(id="last-update-edit", data={}),
             dcc.Store(id="last-update-delete", data={}),
             dcc.Store(id="last-update-log-time", data={}),
@@ -60,6 +61,7 @@ def create_layout() -> dbc.Container:
                             fluid=True,
                         ),
                         className="h-100",
+                        style={"minWidth": 0},
                     ),
 
                     # RIGHT (fixed width)

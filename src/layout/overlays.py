@@ -4,18 +4,18 @@ import dash_bootstrap_components as dbc
 from src.layout.common_components import create_toast
 
 
-def task_confirmation(action: str, message: str) -> dbc.Modal:
+def task_confirmation(action: str, message: str, prefix: str = "") -> dbc.Modal:
     label = action.capitalize()
     return dbc.Modal(
         [
             dbc.ModalHeader(f"{label} task?"),
             dbc.ModalBody(message),
             dbc.ModalFooter([
-                dbc.Button("Cancel", id=f"cancel-{action}", color="secondary", outline=True),
-                dbc.Button(label, id=f"confirm-{action}", color="danger"),
+                dbc.Button("Cancel", id=f"{prefix}cancel-{action}", color="secondary", outline=True),
+                dbc.Button(label, id=f"{prefix}confirm-{action}", color="danger"),
             ]),
         ],
-        id=f"{action}-confirm-modal",
+        id=f"{prefix}{action}-confirm-modal",
         is_open=False,
         centered=True,
     )

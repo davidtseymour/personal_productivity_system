@@ -30,6 +30,12 @@ def create_left_navigation() -> html.Div:
                                 className="py-2",
                             ),
                             dbc.NavLink(
+                                [html.I(className="bi bi-calendar3 me-2"), "Calendar"],
+                                href="/calendar",
+                                active="exact",
+                                className="py-2",
+                            ),
+                            dbc.NavLink(
                                 [html.I(className="bi bi-activity me-2"), "Daily Metrics"],
                                 href="/daily_metrics",
                                 active="exact",

@@ -76,33 +76,18 @@ def _register_task_suggestions(app: Dash, page: str) -> None:
     )
 
 
-def register_log_time_callbacks(app: Dash) -> None:
-    page = "log-time"
+def _register_quick_log(app: Dash, page: str, store: str) -> None:
     group = "task-input"
-    _register_task_suggestions(app, page)
-    _register_task_suggestions(app, "edit-modal")
-    _register_task_suggestions(app, "timer-edit")
-
     category_field = {"page": page, "group": group, "name": "task-category", "type": "dropdown"}
     subcategory_field = {"page": page, "group": group, "name": "task-subcategory", "type": "input"}
     activity_field = {"page": page, "group": group, "name": "task-activity", "type": "input"}
-
-    @app.callback(
-        Output("quick-log-buttons", "children"),
-        Output("quick-log-tasks", "data"),
-        Input("user-id", "data"),
-        Input("task-nav-update-store", "data"),
-    )
-    def refresh_quick_log(user_id, _task_update):
-        tasks = load_quick_log_tasks(user_id) if user_id else []
-        return quick_log_buttons(tasks), tasks
 
     @app.callback(
         Output(category_field, "value", allow_duplicate=True),
         Output(subcategory_field, "value", allow_duplicate=True),
         Output(activity_field, "value", allow_duplicate=True),
         Input({"page": page, "type": "quick-log", "index": ALL}, "n_clicks"),
-        State("quick-log-tasks", "data"),
+        State(store, "data"),
         prevent_initial_call=True,
     )
     def fill_quick_log(clicks, tasks):
@@ -115,6 +100,28 @@ def register_log_time_callbacks(app: Dash) -> None:
             raise PreventUpdate
         task = tasks[index]
         return task["category_id"], task["subcategory"], task["activity"]
+
+
+def register_log_time_callbacks(app: Dash) -> None:
+    page = "log-time"
+    group = "task-input"
+    _register_task_suggestions(app, page)
+    _register_task_suggestions(app, "edit-modal")
+    _register_task_suggestions(app, "timer-edit")
+    _register_task_suggestions(app, "calendar-task")
+
+    _register_quick_log(app, page, "quick-log-tasks")
+    _register_quick_log(app, "calendar-task", "calendar-presets")
+
+    @app.callback(
+        Output("quick-log-buttons", "children"),
+        Output("quick-log-tasks", "data"),
+        Input("user-id", "data"),
+        Input("task-nav-update-store", "data"),
+    )
+    def refresh_quick_log(user_id, _task_update):
+        tasks = load_quick_log_tasks(user_id) if user_id else []
+        return quick_log_buttons(tasks), tasks
 
     # ---------- Handle form submission: update toast + clear fields ----------
     @app.callback(
