@@ -1,14 +1,14 @@
 import re
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 from src.data_access.db import load_sql_engine
 
 
 def fetch_user_categories_sort_order_rows(user_id: str) -> list[dict[str, Any]]: #Main source of truth
     engine = load_sql_engine()
     sql = text("""
-        SELECT category_id, category_name, is_active
+        SELECT *
         FROM user_categories
         WHERE user_id = :user_id
         ORDER BY sort_order, category_name
@@ -123,17 +123,37 @@ def _normalize_to_minutes_factor(value: Any) -> float | None:
     return float(txt)
 
 
+def _category_color(value: str) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", value):
+        raise ValueError("Choose a valid category color.")
+    return value.upper()
+
+
 def persist_category_settings_changes(
     *,
     user_id: str,
     category_edits: dict | None,
     category_drafts: list | None,
+    colors: dict[str, str] | None = None,
 ) -> None:
     category_edits = category_edits or {}
     category_drafts = category_drafts or []
 
     engine = load_sql_engine()
     with engine.begin() as conn:
+        # Older databases can display the default palette before the first settings save.
+        if not any(c["name"] == "color" for c in inspect(conn).get_columns("user_categories")):
+            guard = "IF NOT EXISTS " if conn.dialect.name == "postgresql" else ""
+            conn.execute(text(f"ALTER TABLE user_categories ADD COLUMN {guard}color VARCHAR(7)"))
+
+        for key, color in (colors or {}).items():
+            if not key.isdecimal():
+                continue  # New categories use a draft UUID until inserted below.
+            conn.execute(text("""
+                UPDATE user_categories SET color = :color, updated_at = CURRENT_TIMESTAMP
+                WHERE category_id = :category_id AND user_id = :user_id
+            """), {"color": _category_color(color), "category_id": int(key), "user_id": user_id})
+
         for category_id_str, row in category_edits.items():
             if not row.get("is_staged"):
                 continue
@@ -168,11 +188,12 @@ def persist_category_settings_changes(
             conn.execute(
                 text(
                     """
-                    INSERT INTO user_categories (user_id, category_name, is_active, sort_order)
+                    INSERT INTO user_categories (user_id, category_name, is_active, color, sort_order)
                     VALUES (
                         :user_id,
                         :category_name,
                         :is_active,
+                        :color,
                         COALESCE(
                             (SELECT MAX(sort_order) + 1 FROM user_categories WHERE user_id = :user_id),
                             0
@@ -181,12 +202,14 @@ def persist_category_settings_changes(
                     ON CONFLICT (user_id, lower(btrim(category_name)))
                     DO UPDATE
                     SET is_active = EXCLUDED.is_active,
+                        color = COALESCE(EXCLUDED.color, user_categories.color),
                         updated_at = now()
                     """
                 ),
                 {
                     "user_id": user_id,
                     "category_name": category_name,
+                    "color": _category_color(colors[row["row_id"]]) if colors and row.get("row_id") in colors else None,
                     "is_active": bool(row.get("is_active", True)),
                 },
             )

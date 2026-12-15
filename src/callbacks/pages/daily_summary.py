@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from dash import Dash, Input, Output, State, ctx, html
 from dash.exceptions import PreventUpdate
 
-from src.data_access.db import load_category_id_to_name
+from src.logic.pages.category_colors import load_category_palette
 from src.data_access.daily_summary import load_timeline_tasks_for_date
 from src.helpers.general import fmt_h_m
 from src.logic.pages.daily_summary import (
@@ -80,11 +80,11 @@ def register_daily_summary_callbacks(app: Dash) -> None:
 
         combined = get_subcategory_df_for_date(user_id, selected_date)
         task_rows = load_timeline_tasks_for_date(user_id, selected_date)
-        category_order = list(load_category_id_to_name(user_id).values())
+        colors = load_category_palette(user_id)
         table = df_to_daily_html_table(combined, fmt_h_m)
 
         return (
-            make_stacked_subcategory_fig(combined),
+            make_stacked_subcategory_fig(combined, colors),
             (table if table is not None else html.Div()),
-            build_timeline_figure(task_rows, selected_date, category_order=category_order),
+            build_timeline_figure(task_rows, selected_date, category_colors=colors),
         )

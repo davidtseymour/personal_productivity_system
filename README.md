@@ -77,6 +77,14 @@ Create a `.env` file (not committed) with:
 python app.py
 ```
 
+## Category colors
+
+In **Settings → Edit Categories**, click a swatch to choose one of the ten
+default colors or a custom color. Choose **Save** to apply your changes. Custom colors stay with the category when you rename it.
+Calendar and the Daily Summary timeline use a lighter tint of the same color.
+The first category save on an older database adds a nullable `color` column
+to `user_categories`.
+
 ## Calendar
 
 Open **Tracking → Calendar** for a week of timed tasks, starting on
@@ -105,3 +113,13 @@ while the calendar is open.
 Click a block to edit it or delete it with confirmation. Both parts of an
 overnight entry open the same task. A dashed outline marks a running task.
 Click it to edit the timer without stopping it. Weekly Summary remains under Analytics.
+
+## Patterns & Trends
+
+The ranked table shows each category's share of the displayed total, logged hours,
+and weekly average. Select a row to see its subcategories and highlight its trend.
+Choose **All categories** to restore the comparison.
+
+Totals include tasks and converted metrics. Weekly averages divide the selected
+total by days with entries and multiply by seven. The history chart shows
+smoothed daily averages by category.

@@ -271,31 +271,47 @@ def current_task_editor(user_id: str, task: dict[str, Any]) -> dbc.ModalBody:
     ])
 
 
-def quick_log_buttons(tasks: list[dict[str, Any]], page: str = "log-time") -> list[Any]:
+def quick_log_buttons(
+    tasks: list[dict[str, Any]], page: str = "log-time", *, colors: dict[str, str],
+) -> tuple[list[Any], list[dict[str, Any]]]:
+    """Return grouped controls and their store in the same order as Dash's click indices."""
     if not tasks:
-        return []
+        return [], []
 
-    buttons = [
-        dbc.Button(
-            [
-                html.Span(task["activity"], className="d-block fw-semibold"),
-                html.Small(f'{task["category_name"]} / {task["subcategory"]}'),
-            ],
-            id={"page": page, "type": "quick-log", "index": index},
-            type="button",
-            n_clicks=0,
-            color="secondary",
-            outline=True,
-            size="sm",
-            className="text-start text-break",
-        )
-        for index, task in enumerate(tasks)
-    ]
+    groups = {}
+    for rank, task in enumerate(tasks):
+        groups.setdefault(task["category_name"].strip(), []).append((rank, task))
+
+    ordered = []
+    sections = []
+    for category, presets in groups.items():
+        buttons = []
+        for rank, task in presets:
+            buttons.append(dbc.Button(
+                [
+                    html.Span(task["activity"], className="d-block fw-semibold", **{"data-rank": rank}),
+                    html.Small(task["subcategory"]),
+                ],
+                title=f'{task["activity"]} · {category} / {task["subcategory"]}',
+                id={"page": page, "type": "quick-log", "index": len(ordered)},
+                type="button",
+                n_clicks=0,
+                color="secondary",
+                outline=True,
+                size="sm",
+                className="text-start text-break",
+            ))
+            ordered.append(task)
+        sections.append(html.Div([
+            html.Div(category, className="quick-log-label small fw-semibold mb-1"),
+            html.Div(buttons, className="quick-log-presets d-flex"),
+        ], role="group", className="quick-log-category",
+            style={"--category": colors.get(category, "#6c757d")}, **{"aria-label": category}))
+
     return [
         html.H6("Quick Log"),
-        html.Div(buttons, className="d-flex flex-wrap gap-2"),
-
-    ]
+        html.Div(sections, className="quick-log-row d-flex"),
+    ], ordered
 
 
 def create_task_form(user_id: str) -> dbc.Container:

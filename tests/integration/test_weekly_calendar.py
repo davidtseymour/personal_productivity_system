@@ -57,7 +57,7 @@ class TestWeeklyCalendar(unittest.TestCase):
         self.assertEqual(list(segments.track), [0, 1, 0])
 
     def test_empty_week_has_seven_days(self):
-        view = week_calendar(date.today(), pd.DataFrame(), [], datetime.now())
+        view = week_calendar(date.today(), pd.DataFrame(), {}, datetime.now())
         grid = view.children[0].children[0]
         self.assertEqual(len([c for c in grid.children if "week-day" in c.className]), 7)
 
@@ -68,14 +68,14 @@ class TestWeeklyCalendar(unittest.TestCase):
         load = app.callback_map[key]["callback"].__wrapped__
         module = "src.callbacks.pages.calendar"
         with patch(module + ".load_current_task", return_value=None), \
-                patch(module + ".load_category_id_to_name", return_value={}), \
+                patch(module + ".load_category_palette", return_value={}), \
                 patch(module + ".load_calendar_tasks", return_value=pd.DataFrame()):
             for offset in (0, -7):
                 start = date.today() + timedelta(days=offset)
                 _, _, disabled = load(start.isoformat(), "u", None, None)
                 self.assertEqual(disabled, offset != 0)
                 now = datetime.combine(date.today(), datetime.min.time()) + timedelta(hours=12)
-                grid = week_calendar(start, pd.DataFrame(), [], now).children[0].children[0]
+                grid = week_calendar(start, pd.DataFrame(), {}, now).children[0].children[0]
                 markers = [b for c in grid.children if "week-day" in c.className
                            for b in c.children if b.className == "week-now"]
                 self.assertEqual(len(markers), int(offset == 0))
@@ -93,7 +93,7 @@ class TestWeeklyCalendar(unittest.TestCase):
         running = dict(started_epoch=datetime.now().timestamp() - 300, activity="Write",
                        category_id=1, category_name="Work", subcategory="Docs")
         with patch(module + ".load_current_task", return_value=running), \
-                patch(module + ".load_category_id_to_name", return_value={1: "Work"}), \
+                patch(module + ".load_category_palette", return_value={"Work": "#123456"}), \
                 patch(module + ".load_calendar_tasks", return_value=pd.DataFrame()) as query:
             _, data, disabled = load(date.today().isoformat(), "u", None, None)
             self.assertFalse(disabled)

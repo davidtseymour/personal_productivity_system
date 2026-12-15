@@ -142,7 +142,7 @@ def get_today_subcategory_df(user_id: str) -> pd.DataFrame:
     return get_subcategory_df_for_date(user_id, date.today())
 
 
-def make_stacked_subcategory_fig(df: pd.DataFrame | None) -> go.Figure:
+def make_stacked_subcategory_fig(df: pd.DataFrame | None, colors: dict[str, str] | None = None) -> go.Figure:
     """
     Horizontal stacked bar chart:
       - y = category
@@ -182,8 +182,7 @@ def make_stacked_subcategory_fig(df: pd.DataFrame | None) -> go.Figure:
 
     fig = go.Figure()
 
-    # Same fill for every subcategory segment
-    fill_color = "skyblue"
+    fill_color = [(colors or {}).get(str(cat).strip(), "skyblue") for cat in wide.index]
     sep_color = "#ffffff"
 
 

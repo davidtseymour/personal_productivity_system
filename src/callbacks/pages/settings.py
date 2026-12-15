@@ -26,6 +26,14 @@ def _normalize_positive_double(value: Any) -> tuple[bool, str]:
 
 
 def register_settings_callbacks(app: Dash) -> None:
+    swatches = {"page": "settings-modal", "type": "category-color", "key": ALL, "initial": ALL}
+
+    def selected_colors(ids, values):
+        return {
+            item["key"]: value for item, value in zip(ids, values, strict=True)
+            if not item["key"].isdecimal() or value.lower() != item["initial"].lower()
+        }
+
     @app.callback(
         Output("edit-setting-modal", "is_open"),
         Output("settings-modal-mode", "data"),
@@ -87,6 +95,8 @@ def register_settings_callbacks(app: Dash) -> None:
         State("settings-metrics-edits", "data"),
         State("settings-metrics-order", "data"),
         State("user-id", "data"),
+        State(swatches, "id"),
+        State(swatches, "value"),
         prevent_initial_call=True,
     )
     def save_settings_modal(
@@ -98,6 +108,8 @@ def register_settings_callbacks(app: Dash) -> None:
         metric_edits,
         metric_order,
         user_id,
+        color_ids,
+        color_values,
     ):
         if not n_save or not user_id or modal_mode not in {"categories", "metrics"}:
             raise PreventUpdate
@@ -107,6 +119,7 @@ def register_settings_callbacks(app: Dash) -> None:
                 user_id=user_id,
                 category_edits=category_edits,
                 category_drafts=category_drafts,
+                colors=selected_colors(color_ids, color_values),
             )
         elif modal_mode == "metrics":
             persist_metric_settings_changes(
@@ -129,6 +142,8 @@ def register_settings_callbacks(app: Dash) -> None:
         Input("settings-metrics-edits", "data"),
         Input("settings-metrics-order", "data"),
         State("user-id", "data"),
+        State(swatches, "id"),
+        State(swatches, "value"),
     )
     def render_settings_modal_content(
         modal_mode,
@@ -138,12 +153,19 @@ def register_settings_callbacks(app: Dash) -> None:
         metric_edited_rows,
         metric_order,
         user_id,
+        color_ids,
+        color_values,
     ):
         if not modal_mode or not user_id:
             return []
 
         if modal_mode == "categories":
-            return edit_categories_content(user_id, draft_rows=draft_rows, edited_rows=edited_rows)
+            # Carry unsaved choices across row edits, but start fresh on each open.
+            opening = "settings-modal-mode.data" in ctx.triggered_prop_ids
+            return edit_categories_content(
+                user_id, draft_rows=draft_rows, edited_rows=edited_rows,
+                colors={} if opening else selected_colors(color_ids, color_values),
+            )
         if modal_mode == "metrics":
             return edit_metrics_content(
                 user_id,

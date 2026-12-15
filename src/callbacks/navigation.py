@@ -1,12 +1,16 @@
 # callbacks/today_summary.py
+from datetime import datetime
+import logging
 from typing import Any
 
 from dash import ALL, Dash, Input, Output, State, ctx, html, no_update
 from dash.exceptions import PreventUpdate
 import dash_bootstrap_components as dbc
 import pandas as pd
+from sqlalchemy.exc import NoResultFound, SQLAlchemyError
 
 from src.callbacks.overlays import populate_edit_task_modal
+from src.data_access.current_task import start_current_task
 from src.data_access.db import delete_task_sql, load_task_db, update_task
 from src.helpers.task_adapters import task_row_to_form_initial
 from src.helpers.update_events import build_update_event
@@ -27,7 +31,7 @@ def _triggered_all_value(input_index: int, triggered_id: dict) -> int:
     return 0
 
 
-def render_recent_task(df_recent: pd.DataFrame | None) -> Any:
+def render_recent_task(df_recent: pd.DataFrame | None, *, running: bool = False) -> Any:
 
     if df_recent is None or df_recent.empty:
         return html.Div(html.Small("No tasks to display.", className="text-muted"))
@@ -45,20 +49,32 @@ def render_recent_task(df_recent: pd.DataFrame | None) -> Any:
                         # Right actions (hidden by default)
                         html.Div(
                             [
-                                dbc.Button(
-                                    html.I(className="bi bi-pencil"),
-                                    id={"page":"nav","type": "edit-task", "task_id": row["task_id"]},
+                                None if running else dbc.Button(
+                                    [
+                                        html.I(className="bi bi-play-circle text-primary"),
+                                        html.Span(f"Start timer for {row['activity']}", className="visually-hidden"),
+                                    ],
+                                    id={"page": "nav", "type": "play-task", "task_id": row["task_id"]},
                                     className="icon-action-btn row-action",
-                                    title="Edit",
+                                    title="Start a new timer for this task",
+                                    n_clicks=0,
                                 ),
-                                dbc.Button(
-                                    html.I(className="bi bi-trash"),
-                                    id={"page":"nav","type": "delete-task", "task_id": row["task_id"]},
-                                    className="icon-action-btn row-action",
-                                    title="Delete",
-                                ),
+                                html.Div([
+                                    dbc.Button(
+                                        html.I(className="bi bi-pencil"),
+                                        id={"page":"nav","type": "edit-task", "task_id": row["task_id"]},
+                                        className="icon-action-btn row-action",
+                                        title="Edit",
+                                    ),
+                                    dbc.Button(
+                                        html.I(className="bi bi-trash"),
+                                        id={"page":"nav","type": "delete-task", "task_id": row["task_id"]},
+                                        className="icon-action-btn row-action",
+                                        title="Delete",
+                                    ),
+                                ], className="d-flex flex-column align-items-center gap-1"),
                             ],
-                            className="d-flex flex-column align-items-center gap-1",
+                            className="d-flex align-items-center gap-1 flex-shrink-0",
                         ),
                     ],
                     className="d-flex align-items-center justify-content-between task-row",
@@ -80,20 +96,52 @@ def register_navigation_callbacks(app: Dash) -> None:
         Input("task-nav-update-store", "data"),
         Input("last-update", "data"),
         Input("user-id", "data"),
+        Input("current-task", "data"),
     )
-    def update_today_summary(n_clicks_update, nav_version, last_update, user_id):
+    def update_today_summary(n_clicks_update, nav_version, last_update, user_id, current_task):
         if not user_id:
             raise PreventUpdate
 
         # Always rebuild recent tasks when something changes
         recent_tasks_df = get_recent_tasks(user_id=user_id)
-        recent_tasks_layout = render_recent_task(recent_tasks_df)
+        recent_tasks_layout = render_recent_task(recent_tasks_df, running=bool(current_task))
 
         payload = get_today_summary_payload(user_id)
         summary = render_today_summary_table(payload)
 
         return summary, recent_tasks_layout, {"display": "block"}, {"display": "block"}
 
+
+    feedback = {"page": "nav", "type": "toast", "name": "current-task"}
+
+    @app.callback(
+        Output("last-update-timer", "data", allow_duplicate=True),
+        Output(feedback, "children", allow_duplicate=True),
+        Output(feedback, "icon", allow_duplicate=True),
+        Output(feedback, "is_open", allow_duplicate=True),
+        Input({"page": "nav", "type": "play-task", "task_id": ALL}, "n_clicks"),
+        State("user-id", "data"),
+        prevent_initial_call=True,
+    )
+    def play_recent_task(_clicks, user_id):
+        source = ctx.triggered_id
+        if not user_id or not isinstance(source, dict) or not _triggered_all_value(0, source):
+            raise PreventUpdate
+        try:
+            row = load_task_db(source["task_id"], user_id)
+            if not (row["subcategory"] or "").strip() or not (row["activity"] or "").strip():
+                raise ValueError("Edit this task to add a subcategory and activity first.")
+            started = datetime.now()
+            start_current_task(user_id, row["category_id"], row["subcategory"], row["activity"], None, started)
+        except NoResultFound:
+            return no_update, "This task is no longer available.", "warning", True
+        except ValueError as exc:
+            return build_update_event(event_type="refresh", entity="task", user_id=user_id), str(exc), "warning", True
+        except SQLAlchemyError:
+            logging.exception("Unable to start recent task")
+            return no_update, "Could not start the timer. Try again.", "danger", True
+        event = build_update_event(event_type="start", entity="task", user_id=user_id, date=started)
+        return event, "Task started", "success", True
 
     @app.callback(
         Output({"page": "edit-modal", "name": "edit-task", "type": "toast"}, "is_open"),

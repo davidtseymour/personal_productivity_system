@@ -103,7 +103,7 @@ def get_task_summary_data(user_id: str) -> tuple[dict[str, Any], pd.DataFrame]:
                   .to_dict()
             if not df_cat.empty else {}
         )
-        by_category_hours = {k: float(v) for k, v in by_category_hours.items()}
+        by_category_hours = {str(int(k)): float(v) for k, v in by_category_hours.items()}
 
         # ---- subcategory totals (hours), per category ----
         df_sub = _filter_horizon(base_df, days)
@@ -120,7 +120,7 @@ def get_task_summary_data(user_id: str) -> tuple[dict[str, Any], pd.DataFrame]:
             # build per-category dict with top 8 + Other
             for cat in sub_sums.index.get_level_values(0).unique():
                 s = sub_sums.loc[cat]
-                by_subcategory_hours[cat] = _top_n_plus_other(s, n=8, other_label="Other (grouped)")
+                by_subcategory_hours[str(int(cat))] = _top_n_plus_other(s, n=8, other_label="Other (grouped)")
 
         data_store_return[str(days)] = {
             "horizon_days": int(days),
@@ -149,6 +149,7 @@ def plot_ts(
     do_smoothing: bool = True,
     roll_period: int = 7,
     smoothing_sigma: float = 1.5,
+    colors: dict[str, str] | None = None,
 ) -> go.Figure:
     """
     Plot a time series with optional rolling average and Gaussian smoothing.
@@ -180,6 +181,7 @@ def plot_ts(
         if normalized and normalized not in canonical_order:
             canonical_order.append(normalized)
     line_color_map = ordered_category_color_map(canonical_order, tint=0.0)
+    line_color_map.update(colors or {})
 
     # Apply Gaussian smoothing (if enabled)
     if do_smoothing:
@@ -194,7 +196,7 @@ def plot_ts(
             y=ts_roll[col],
             mode="lines",
             name=col,
-            line=dict(color=line_color_map.get(str(col))),
+            line=dict(color=line_color_map.get(str(col).strip())),
         ))
 
     # Customize layout
@@ -212,11 +214,24 @@ def plot_ts(
     return fig
 
 
+def trend_totals(horizon, category_dict, category_id):
+    """Resolve category names and JSON store keys the same way for every layout."""
+    names = {str(key): value.strip() for key, value in category_dict.items()}
+    if category_id is not None:
+        key = str(category_id)
+        groups = horizon.get("by_subcategory_hours") or {}
+        return groups.get(key, groups.get(category_id, {})) or {}, names.get(key)
+    totals = {names[str(key)]: value for key, value in (horizon.get("by_category_hours") or {}).items()
+              if str(key) in names}
+    return dict(sorted(totals.items(), key=lambda pair: pair[1], reverse=True)), None
+
+
 def plot_cat_from_store(
     store_data: dict[str, Any],
     category_dict: dict[str, str],
     day_nums: str | int,
     category_id: str | None = None,
+    colors: dict[str, str] | None = None,
 ) -> go.Figure:
     """
     Plot total time and average weekly time from pre-aggregated datastore JSON.
@@ -280,33 +295,11 @@ def plot_cat_from_store(
             template="plotly_white"
         )
 
-    if category_id is None:
-        totals_raw = horizon.get("by_category_hours") or {}  # {"19": 0.7, "20": 2.8, ...}
-
-        # 2) map to names
-        cat_map = {str(k): v for k, v in category_dict.items()}
-
-        totals_name = {cat_map.get(str(cid), None): val for cid, val in totals_raw.items()}
-        totals_name = {k: v for k, v in totals_name.items() if k is not None}
-
-        # 3) order by value desc
-        totals = dict(sorted(totals_name.items(), key=lambda kv: kv[1], reverse=True))
-
-        title_left = "Total time by category"
-        title_right = f"Average time per week by category (over {days_present} days)"
-    else:
-        totals = (
-            horizon
-            .get("by_subcategory_hours", {})
-            .get(category_id, {})
-        ) or {}
-
-        name = category_dict.get(category_id)
-        name = name.strip() if isinstance(name, str) else None
-        category_suffix = f" ({name})" if name else ""
-
-        title_left = f"Total time by subcategory{category_suffix}"
-        title_right = f"Average time per week by subcategory{category_suffix} (over {days_present} days)"
+    totals, name = trend_totals(horizon, category_dict, category_id)
+    dimension = "category" if category_id is None else "subcategory"
+    suffix = f" ({name})" if name else ""
+    title_left = f"Total time by {dimension}{suffix}"
+    title_right = f"Average time per week by {dimension}{suffix} (over {days_present} days)"
 
     if not totals:
         return go.Figure().update_layout(
@@ -315,6 +308,12 @@ def plot_cat_from_store(
         )
 
     x = list(totals.keys())
+    bar_colors = None
+    if colors:
+        if category_id is None:
+            bar_colors = [colors.get(str(label).strip(), "skyblue") for label in x]
+        else:
+            bar_colors = colors.get(name)
     y_total = [float(totals[k]) for k in x]
     y_avg = [v / days_present * 7.0 for v in y_total]
 
@@ -331,7 +330,7 @@ def plot_cat_from_store(
             text=[round(v, 1) for v in y_total],
             textposition="outside",
             name="Total Time",
-            marker_color="skyblue",
+            marker_color=bar_colors or "skyblue",
         ),
         row=1,
         col=1
@@ -344,7 +343,7 @@ def plot_cat_from_store(
             text=[round(v, 2) for v in y_avg],
             textposition="outside",
             name="Average Time",
-            marker_color="lightgreen",
+            marker_color=bar_colors or "lightgreen",
         ),
         row=1,
         col=2

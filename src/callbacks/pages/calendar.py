@@ -8,7 +8,7 @@ from sqlalchemy.exc import NoResultFound, SQLAlchemyError
 
 from src.data_access.current_task import load_current_task, start_current_task
 from src.data_access.db import (
-    change_task_times, delete_task_sql, insert_task, load_calendar_tasks, load_category_id_to_name,
+    change_task_times, delete_task_sql, insert_task, load_calendar_tasks,
     load_quick_log_tasks, load_task_db, overlapping_tasks, update_task,
 )
 from src.helpers.general import combine_datetime
@@ -18,6 +18,7 @@ from src.helpers.validate_tasks import validate_category_complete
 from src.layout.pages.calendar import calendar_editor
 from src.layout.shared_components.week_calendar import week_calendar
 from src.logic.pages.calendar import calendar_times, changed_times, selected_times, week_start
+from src.logic.pages.category_colors import load_category_palette
 from src.logic.pages.log_time import validate_task_fields
 
 
@@ -86,7 +87,7 @@ def register_calendar_callbacks(app: Dash) -> None:
         data = {
             "start": value,
             "rows": rows.to_dict("records"),
-            "categories": list(load_category_id_to_name(user_id).values()),
+            "colors": load_category_palette(user_id),
         }
         if running:
             started = datetime.fromtimestamp(running["started_epoch"])
@@ -110,7 +111,7 @@ def register_calendar_callbacks(app: Dash) -> None:
         rows = list(data["rows"])
         if "running" in data:
             rows.append({**data["running"], "end_at": now.isoformat()})
-        return week_calendar(date.fromisoformat(data["start"]), pd.DataFrame(rows), data["categories"], now)
+        return week_calendar(date.fromisoformat(data["start"]), pd.DataFrame(rows), data["colors"], now)
 
 
 def _register_editor(app: Dash, date_id: dict[str, str]) -> None:
@@ -125,11 +126,12 @@ def _register_editor(app: Dash, date_id: dict[str, str]) -> None:
         Output("calendar-open-error", "children"),
         Input("calendar-selection", "data"),
         Input("calendar-add", "n_clicks"),
+        State("weekly-calendar-data", "data"),
         State(date_id, "value"),
         State("user-id", "data"),
         prevent_initial_call=True,
     )
-    def open_editor(selection, add, start_date, user_id):
+    def open_editor(selection, add, week, start_date, user_id):
         if not user_id:
             raise PreventUpdate
         now = datetime.now()
@@ -153,6 +155,7 @@ def _register_editor(app: Dash, date_id: dict[str, str]) -> None:
                 values = selected_times(selection, now)
             editor = calendar_editor(
                 user_id, values, task_id, load_quick_log_tasks(user_id),
+                colors=week["colors"] if week else load_category_palette(user_id),
                 default_range=ctx.triggered_id == "calendar-add",
                 running=not task_id and bool(load_current_task(user_id)),
             )

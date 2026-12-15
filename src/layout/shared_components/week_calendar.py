@@ -62,7 +62,7 @@ def _blocks(day: date, segments: pd.DataFrame, colors: dict[str, str]) -> list[h
     return blocks
 
 
-def week_calendar(start: date, tasks: pd.DataFrame, categories: list[str], now: datetime) -> html.Div:
+def week_calendar(start: date, tasks: pd.DataFrame, category_colors: dict[str, str], now: datetime) -> html.Div:
     days = [start + timedelta(days=i) for i in range(7)]
     if not tasks.empty:
         # The Dash store can mix whole-minute and fractional-second ISO timestamps.
@@ -70,7 +70,7 @@ def week_calendar(start: date, tasks: pd.DataFrame, categories: list[str], now: 
             tasks[field] = pd.to_datetime(tasks[field], format="mixed", errors="coerce")
     columns = [day_segments(tasks, day) for day in days]
     visible = [column for column in columns if not column.empty]
-    colors = _build_timeline_category_color_map(pd.concat(visible), categories) if visible else {}
+    colors = _build_timeline_category_color_map(pd.concat(visible), category_colors=category_colors) if visible else {}
     initial_hour = min((column["display_start"].dt.hour.min() for column in visible), default=7)
     headers = [html.Div("Time", className="week-heading week-corner")]
     body = [html.Div([

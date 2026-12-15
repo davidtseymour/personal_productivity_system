@@ -11,6 +11,7 @@ from src.data_access.settings import (
     fetch_user_metrics_for_settings,
 )
 from src.helpers.general import get_category_layout
+from src.logic.pages.category_colors import PLOTLY_COLORWAY, category_palette
 
 
 def create_settings_page(user_id: str | None = None) -> html.Div:
@@ -53,13 +54,28 @@ def edit_categories_content(
     user_id: str,
     draft_rows: list[dict[str, Any]] | None = None,
     edited_rows: dict[str, Any] | None = None,
+    colors: dict[str, str] | None = None,
 ) -> list[Any]:
     rows = fetch_user_categories_sort_order_rows(user_id)
+    palette = category_palette(rows)
+    active_count = sum(bool(row["is_active"]) for row in rows)
+
+    def swatch(key, label, default):
+        return html.Td(html.Label([
+            html.Span(f"Color for {label}", className="visually-hidden"),
+            dbc.Input(
+                type="color", list="category-color-presets", value=(colors or {}).get(str(key), default),
+                id={"page": "settings-modal", "type": "category-color", "key": str(key), "initial": default},
+                className="form-control-color p-1", style={"width": "2.4rem", "height": "1.8rem"},
+            ),
+        ], title=f"Choose color for {label}"), className="text-center align-middle")
+
     draft_rows = draft_rows or []
     edited_rows = edited_rows or {}
     table_header = html.Thead(
         html.Tr(
             [
+                html.Th("Color", style={"width": "68px"}, className="text-center"),
                 html.Th("Category Name"),
                 html.Th("Is Active", style={"width": "110px"}, className="text-center align-middle"),
                 html.Th("Actions", style={"width": "90px"}, className="text-center align-middle"),
@@ -71,6 +87,7 @@ def edit_categories_content(
             [
             html.Tr(
                 [
+                    swatch(r["category_id"], r["category_name"], palette[r["category_name"].strip()]),
                     (
                         html.Td(
                             dbc.Input(
@@ -233,39 +250,8 @@ def edit_categories_content(
             [
                 html.Tr(
                     [
-                        html.Td(
-                            html.Div(
-                                [
-                                    dbc.Button(
-                                        html.I(className="bi bi-chevron-up"),
-                                        id={
-                                            "page": "settings-modal",
-                                            "name": "metric-draft-move-up",
-                                            "type": "button",
-                                            "row_id": d["row_id"],
-                                        },
-                                        className="icon-action-btn me-1",
-                                        title="Move up",
-                                        n_clicks=0,
-                                    ),
-                                    dbc.Button(
-                                        html.I(className="bi bi-chevron-down"),
-                                        id={
-                                            "page": "settings-modal",
-                                            "name": "metric-draft-move-down",
-                                            "type": "button",
-                                            "row_id": d["row_id"],
-                                        },
-                                        className="icon-action-btn",
-                                        title="Move down",
-                                        n_clicks=0,
-                                    ),
-                                ],
-                                className="d-flex justify-content-center align-items-center",
-                            ),
-                            className="text-center align-middle",
-                            style={"width": "68px"},
-                        ),
+                        swatch(d["row_id"], d.get("category_name") or "new category",
+                               PLOTLY_COLORWAY[(active_count + index) % len(PLOTLY_COLORWAY)]),
                         html.Td(
                             dbc.Input(
                                 type="text",
@@ -363,12 +349,16 @@ def edit_categories_content(
                         ),
                     ]
                 )
-                for d in draft_rows
+                for index, d in enumerate(draft_rows)
             ]
         )
     )
 
     return [
+            html.Datalist(
+                [html.Option(value=color) for color in PLOTLY_COLORWAY],
+                id="category-color-presets",
+            ),
             dbc.Row(dbc.Col(html.H5("Edit Categories"), width=12), className="mb-2"),
             dbc.Table(
                 [table_header, table_body],

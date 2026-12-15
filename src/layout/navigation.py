@@ -124,7 +124,7 @@ def create_left_navigation() -> html.Div:
                 className="mt-auto",
             ),
         ],
-        className="h-100 d-flex flex-column p-3",
+        className="h-100 d-flex flex-column p-3 overflow-auto",
     )
 
 

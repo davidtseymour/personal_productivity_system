@@ -1,4 +1,6 @@
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+
+from src.data_access.settings import fetch_user_categories_sort_order_rows
 
 PLOTLY_COLORWAY = [
     "#636EFA",
@@ -58,3 +60,17 @@ def ordered_category_color_map(category_order: Iterable[str], tint: float = 0.0)
         base = PLOTLY_COLORWAY[idx % len(PLOTLY_COLORWAY)]
         color_map[category] = tint_hex_color(base, tint=tint)
     return color_map
+
+
+def category_palette(rows: Iterable[Mapping]) -> dict[str, str]:
+    """Keep active categories in palette order, including inactive ones last for historical entries."""
+    ordered = sorted(rows, key=lambda row: not row["is_active"])
+    colors = ordered_category_color_map(row["category_name"] for row in ordered)
+    for row in ordered:
+        if row.get("color"):
+            colors[row["category_name"].strip()] = row["color"]
+    return colors
+
+
+def load_category_palette(user_id: str) -> dict[str, str]:
+    return category_palette(fetch_user_categories_sort_order_rows(user_id))

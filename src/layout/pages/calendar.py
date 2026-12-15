@@ -80,15 +80,16 @@ def create_calendar_page() -> dbc.Container:
 
 def calendar_editor(
     user_id: str, values: dict[str, Any], task_id: int | None, presets: list[dict[str, Any]],
-    *, default_range: bool = False, running: bool = False,
+    *, colors: dict[str, str], default_range: bool = False, running: bool = False,
 ) -> list[Any]:
+    buttons, ordered = quick_log_buttons(presets, "calendar-task", colors=colors)
     return [
         dbc.ModalBody([
             html.H5("Edit Task" if task_id else "Add Task"),
             dcc.Store(id="calendar-task-id", data=task_id),
-            dcc.Store(id="calendar-presets", data=presets),
+            dcc.Store(id="calendar-presets", data=ordered),
             dcc.Store(id="calendar-warning"),
-            html.Div(quick_log_buttons(presets, "calendar-task"), className="mb-3"),
+            html.Div(buttons, className="mb-3"),
             dcc.Store(id="calendar-default-start", data=(
                 [values["start_date"], values["start_time"]] if default_range else None
             )),

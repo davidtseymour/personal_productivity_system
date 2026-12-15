@@ -18,6 +18,7 @@ from src.helpers.general import (
 from src.helpers.update_events import build_update_event
 from src.layout.pages.log_time import quick_log_buttons
 from src.layout.toasts import hide_toast, toast, update_toast
+from src.logic.pages.category_colors import load_category_palette
 from src.logic.pages.log_time import rank_task_suggestions, validate_task_fields
 
 
@@ -121,7 +122,9 @@ def register_log_time_callbacks(app: Dash) -> None:
     )
     def refresh_quick_log(user_id, _task_update):
         tasks = load_quick_log_tasks(user_id) if user_id else []
-        return quick_log_buttons(tasks), tasks
+        if not tasks:
+            return [], []
+        return quick_log_buttons(tasks, colors=load_category_palette(user_id))
 
     # ---------- Handle form submission: update toast + clear fields ----------
     @app.callback(

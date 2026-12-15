@@ -275,7 +275,7 @@ def load_quick_log_tasks(user_id: str, *, now: datetime | None = None) -> list[d
         FROM ranked
         WHERE position_in_group = 1
         ORDER BY score DESC, created_at DESC, task_id DESC
-        LIMIT 5
+        LIMIT 8
     """)
     with load_sql_engine().connect() as conn:
         return [dict(row) for row in conn.execute(sql, params).mappings()]

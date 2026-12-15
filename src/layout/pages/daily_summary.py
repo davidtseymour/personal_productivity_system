@@ -3,7 +3,7 @@ from datetime import date
 from dash import dcc, html
 import dash_bootstrap_components as dbc
 
-from src.data_access.db import load_category_id_to_name
+from src.logic.pages.category_colors import load_category_palette
 from src.data_access.daily_summary import load_timeline_tasks_for_date
 from src.helpers.general import fmt_h_m
 from src.layout.shared_components.components import date_cycler_row
@@ -21,7 +21,7 @@ def create_daily_summary_page(user_id: str) -> dbc.Container:
     selected_date = date.today().isoformat()
     combined = get_subcategory_df_for_date(user_id, selected_date)
     task_rows = load_timeline_tasks_for_date(user_id, selected_date)
-    category_order = list(load_category_id_to_name(user_id).values())
+    colors = load_category_palette(user_id)
 
     return dbc.Container(
         [
@@ -38,7 +38,7 @@ def create_daily_summary_page(user_id: str) -> dbc.Container:
                 [
                     dbc.Col(
                         dcc.Graph(
-                            figure=make_stacked_subcategory_fig(combined),
+                            figure=make_stacked_subcategory_fig(combined, colors),
                             style={"height": "20.625rem"},
                             config={"displayModeBar": False},
                             id={"page": page, "name": "subcategory-graph", "type": "graph"},
@@ -65,7 +65,7 @@ def create_daily_summary_page(user_id: str) -> dbc.Container:
                                 figure=build_timeline_figure(
                                     task_rows,
                                     selected_date,
-                                    category_order=category_order,
+                                    category_colors=colors,
                                 ),
                                 config={"displayModeBar": False},
                                 className="daily-summary-timeline-graph",

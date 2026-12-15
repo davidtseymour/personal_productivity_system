@@ -2,94 +2,50 @@ from dash import dcc, html
 import dash_bootstrap_components as dbc
 
 from src.data_access.db import load_category_id_to_name
-from src.helpers.general import get_category_layout
-from src.logic.pages.patterns_trends import get_task_summary_data, plot_cat_from_store, plot_ts
+from src.layout.pages.trend_views import trend_panels
+from src.logic.pages.category_colors import load_category_palette
+from src.logic.pages.patterns_trends import get_task_summary_data, plot_ts
 
 
-def create_trends_page(user_id: str) -> dbc.Container:
+def create_trends_page(
+    user_id: str, filters: dict | None = None,
+) -> html.Div:
     # NOTE: These data fetches/figures are computed at layout creation time.
     # If load time becomes an issue, move into callbacks and/or cache results.
+    colors = load_category_palette(user_id)
     category_dict = load_category_id_to_name(user_id)
     task_summary_agg, category_ts = get_task_summary_data(user_id)
 
-    fig_ts = plot_ts(category_ts, category_dict)
+    fig_ts = plot_ts(category_ts, category_dict, colors=colors)
 
-    day_nums = 1  # TODO: wire this as a preset and then as an option
-    fig_cat = plot_cat_from_store(task_summary_agg, category_dict, day_nums)
-
-    return dbc.Container(
-        [
-            dcc.Store(id="task-summary-store", data=task_summary_agg),
-            dcc.Store(id="trends-category-dict-store", data=category_dict),
-            dbc.Row(dbc.Col(html.H5("Patterns & Trends"))),
-
-            dbc.Row(
-                [
-                    dbc.Col(
-                        [
-                            html.Div(
-                                dbc.ButtonGroup(
-                                    [
-                                        dbc.Button("Yesterday", id="btn-1", color="primary", outline=True, size="sm"),
-                                        dbc.Button("Last 7 Days", id="btn-7", color="primary", outline=True, size="sm"),
-                                        dbc.Button("Last 14 Days", id="btn-14", color="primary", outline=True, size="sm"),
-                                        dbc.Button("Last 28 Days", id="btn-28", color="primary", outline=True, size="sm"),
-                                        dbc.Button("Last Year", id="btn-365", color="primary", outline=True, size="sm"),
-                                        dbc.Button("All Time", id="btn-inf", color="primary", outline=True, size="sm"),
-                                    ]
-                                ),
-                                className="d-flex align-items-center",
-                            )
-                        ],
-                        width=6,
-                    ),
-                    dbc.Col(
-                        html.Div(
-                            [
-                                dbc.Label("Category", className="mb-0"),
-                                dbc.Select(
-                                    id="category-dropdown",
-                                    options=get_category_layout(user_id, include_all_option=True),
-                                    value="all",
-                                ),
-                            ],
-                            className="d-flex align-items-center gap-2",
-                        ),
-                        width=6,
-                    ),
-                ],
-                className="mb-3 align-items-center",
+    if not filters or filters.get("user") != user_id:
+        filters = {}
+    selected = filters.get("category")
+    if selected not in {str(key) for key in category_dict}:
+        selected = "all"
+    return html.Div([
+        dcc.Store(id="trend-source", data={
+            "summary": task_summary_agg, "names": category_dict, "colors": colors,
+            "series": [trace.name for trace in fig_ts.data],
+        }),
+        html.H5("Patterns & Trends"),
+        html.Div([
+            dbc.RadioItems(
+                id="trend-period", value=filters.get("period", "1"),
+                options=[{"label": label, "value": value} for label, value in [
+                    ("Yesterday", "1"), ("7 days", "7"), ("14 days", "14"),
+                    ("28 days", "28"), ("Last year", "365"), ("All time", "-1"),
+                ]],
+                className="trend-period", inputClassName="btn-check",
+                labelClassName="btn btn-sm btn-outline-primary",
+                labelCheckedClassName="active",
             ),
-
-            dbc.Row(
-                [
-                    dbc.Col(
-                        dcc.Graph(
-                            id="productivity-graph",
-                            figure=fig_cat,
-                            style={"height": "20.625rem"},
-                            config={"staticPlot": True},
-                        ),
-                        width=12,
-                    )
-                ]
-            ),
-
-            dbc.Row([dbc.Col(html.Hr(), width=12)]),
-
-            dbc.Row(
-                [
-                    dbc.Col(
-                        dcc.Graph(
-                            id="ts-graph",
-                            figure=fig_ts,
-                            style={"height": "20.625rem"},
-                        ),
-                        width=12,
-                    )
-                ]
-            ),
-        ],
-        fluid=True,
-        className="p-0",
-    )
+            html.Label([
+                html.Span("Category", className="visually-hidden"),
+                dbc.Select(id="trend-category", value=selected, size="sm",
+                           options=[{"label": "All categories", "value": "all"}] +
+                                   [{"label": name, "value": str(key)} for key, name in category_dict.items()]),
+            ]),
+        ], className="trend-controls"),
+        trend_panels(fig_ts),
+    ], className="trend-option")

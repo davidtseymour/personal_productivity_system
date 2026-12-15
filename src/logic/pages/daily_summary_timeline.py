@@ -4,7 +4,7 @@ from typing import Any
 
 from src.helpers.general import fmt_h_m
 from src.layout.common_components import empty_fig
-from src.logic.pages.category_colors import ordered_category_color_map
+from src.logic.pages.category_colors import ordered_category_color_map, tint_hex_color
 import pandas as pd
 import plotly.graph_objects as go
 
@@ -203,6 +203,7 @@ def compute_horizon_window(
 def _build_timeline_category_color_map(
     tracked: pd.DataFrame,
     category_order: list[str] | None = None,
+    category_colors: dict[str, str] | None = None,
 ) -> dict[str, str]:
     present_categories = [
         str(value).strip()
@@ -212,6 +213,8 @@ def _build_timeline_category_color_map(
     if not present_categories:
         return {}
 
+    if category_colors:
+        category_order = list(category_colors)
     if category_order:
         canonical_order = [str(value).strip() for value in category_order if str(value).strip()]
         for category in sorted(present_categories, key=lambda value: value.lower()):
@@ -233,6 +236,8 @@ def _build_timeline_category_color_map(
         canonical_order = canonical["category"].drop_duplicates().tolist()
 
     full_color_map = ordered_category_color_map(canonical_order, tint=_TIMELINE_TINT)
+    for name, color in (category_colors or {}).items():
+        full_color_map[name] = tint_hex_color(color, _TIMELINE_TINT)
     return {
         category: full_color_map.get(category, "#7588FA")
         for category in present_categories
@@ -243,6 +248,7 @@ def build_timeline_figure(
     task_rows: pd.DataFrame | None,
     summary_date: str | date,
     category_order: list[str] | None = None,
+    category_colors: dict[str, str] | None = None,
 ) -> go.Figure:
     if task_rows is None or task_rows.empty:
         return empty_fig("No timestamped tasks logged for this day.")
@@ -254,7 +260,7 @@ def build_timeline_figure(
     tracked, track_count = assign_tracks(intervals)
     horizon = compute_horizon_window(tracked, summary_date)
     categories = sorted(tracked["category"].unique(), key=lambda value: value.lower())
-    color_map = _build_timeline_category_color_map(tracked, category_order=category_order)
+    color_map = _build_timeline_category_color_map(tracked, category_order, category_colors)
 
     fig = go.Figure()
     for category in categories:

@@ -3,11 +3,13 @@ from datetime import datetime, timedelta
 from unittest.mock import patch
 
 from dash import Dash
+from dash.exceptions import PreventUpdate
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.pool import StaticPool
 
 from src.callbacks.current_task import register_current_task_callbacks
+from src.callbacks.navigation import register_navigation_callbacks
 from src.data_access.current_task import finish_current_task, load_current_task, start_current_task, update_current_task
 
 
@@ -35,6 +37,33 @@ class TestCurrentTask(unittest.TestCase):
     def start(self):
         start_current_task("u", 1, "Code", "Review", "Notes", self.started)
         return load_current_task("u")["token"]
+
+    def test_play_recent_task_creates_a_separate_timer_for_the_owner(self):
+        self.enterContext(patch("src.data_access.db.load_sql_engine", return_value=self.engine))
+        finish_current_task("u", self.start(), self.end)
+        app = Dash(__name__)
+        register_navigation_callbacks(app)
+        key = next(k for k in app.callback_map if "last-update-timer.data" in k)
+        play = app.callback_map[key]["callback"].__wrapped__
+        button = {"page": "nav", "type": "play-task", "task_id": 1}
+        with patch("src.callbacks.navigation.ctx") as ctx:
+            ctx.triggered_id = button
+            ctx.inputs_list = [[{"id": button, "value": 0}]]
+            with self.assertRaises(PreventUpdate):
+                play([0], "u")
+            ctx.inputs_list[0][0]["value"] = 1
+            self.assertEqual(play([1], "v")[2], "warning")
+            self.assertIsNone(load_current_task("v"))
+            before = datetime.now()
+            self.assertEqual(play([1], "u")[0]["event_type"], "start")
+            timer = load_current_task("u")
+            self.assertGreaterEqual(timer["started_epoch"], before.timestamp())
+            self.assertEqual((timer["category_id"], timer["subcategory"], timer["activity"]), (1, "Code", "Review"))
+            self.assertIsNone(timer["notes"])
+            self.assertEqual(play([1], "u")[2], "warning")
+            self.assertEqual(load_current_task("u")["token"], timer["token"])
+        with self.engine.connect() as conn:
+            self.assertEqual(conn.execute(text("SELECT notes FROM task_data")).scalars().all(), ["Notes"])
 
     def test_clock_advances_without_reloading_task_and_stops_when_idle(self):
         app = Dash(__name__)

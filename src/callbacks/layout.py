@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from dash import Dash, Input, Output, ctx, html, no_update
+from dash import Dash, Input, Output, State, ctx, html, no_update
 import dash_bootstrap_components as dbc
 
 from src.layout.pages.calendar import create_calendar_page
@@ -20,9 +20,10 @@ def register_layout_callbacks(app: Dash) -> None:
     @app.callback(
         Output("page-content", "children"),
         Input("url", "pathname"),
-        Input("user-id","data")
+        Input("user-id", "data"),
+        State("trend-filters", "data"),
     )
-    def render_page_content(pathname,user_id):
+    def render_page_content(pathname, user_id, trend_filters=None):
         # Tracking
         if pathname in ("/", "/log_time"): # default log_time
             return create_task_form(user_id)
@@ -44,8 +45,8 @@ def register_layout_callbacks(app: Dash) -> None:
             return create_daily_summary_page(user_id)
         if pathname == "/weekly_summary":
             return create_weekly_summary_page(user_id)
-        if pathname == "/patterns_trends":
-            return create_trends_page(user_id)
+        if pathname in ("/patterns_trends", "/patterns_trends/ranked"):
+            return create_trends_page(user_id, filters=trend_filters)
 
         # Settings
         if pathname == "/settings":

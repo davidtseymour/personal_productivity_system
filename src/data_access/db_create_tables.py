@@ -61,6 +61,9 @@ def create_user_categories(engine: Engine) -> None:
         );
         """,
         """
+        ALTER TABLE user_categories ADD COLUMN IF NOT EXISTS color VARCHAR(7);
+        """,
+        """
         CREATE UNIQUE INDEX IF NOT EXISTS ux_user_categories_user_lowername
         ON user_categories (user_id, lower(btrim(category_name)));
         """,
