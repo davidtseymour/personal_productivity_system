@@ -1,17 +1,9 @@
 from datetime import date, timedelta
 
-from dash import Dash, Input, Output, State, ctx, html
+from dash import ALL, Dash, Input, Output, State, ctx
 from dash.exceptions import PreventUpdate
 
-from src.logic.pages.category_colors import load_category_palette
-from src.data_access.daily_summary import load_timeline_tasks_for_date
-from src.helpers.general import fmt_h_m
-from src.logic.pages.daily_summary import (
-    df_to_daily_html_table,
-    get_subcategory_df_for_date,
-    make_stacked_subcategory_fig,
-)
-from src.logic.pages.daily_summary_timeline import build_timeline_figure
+from src.layout.pages.daily_summary import daily_summary_content
 
 
 def _should_skip_last_update(
@@ -63,28 +55,35 @@ def register_daily_summary_callbacks(app: Dash) -> None:
 
         raise PreventUpdate
 
+    # Navigation can remove the picker while Dash resolves pending callbacks.
+    # ALL permits zero matches during teardown and one while the page is mounted.
+    dates = Input({"page": page, "name": ALL, "type": "date-input"}, "value")
+
     @app.callback(
-        Output({"page": page, "name": "subcategory-graph", "type": "graph"}, "figure"),
-        Output({"page": page, "name": "subcategory-table", "type": "table"}, "children"),
+        Output("daily-ranking", "children"),
         Output({"page": page, "name": "timeline-graph", "type": "graph"}, "figure"),
-        Input({"page": page, "name": "date", "type": "date-input"}, "value"),
+        dates,
         Input("user-id", "data"),
         Input("last-update", "data"),
         prevent_initial_call=True,
     )
-    def update_daily_summary(selected_date, user_id, last_update):
-        if not user_id or not selected_date:
+    def update_daily_summary(date_values, user_id, last_update):
+        if not user_id or not date_values or not date_values[0]:
             raise PreventUpdate
+        selected_date = date_values[0]
         if _should_skip_last_update(last_update, selected_date, user_id, ctx.triggered_id):
             raise PreventUpdate
 
-        combined = get_subcategory_df_for_date(user_id, selected_date)
-        task_rows = load_timeline_tasks_for_date(user_id, selected_date)
-        colors = load_category_palette(user_id)
-        table = df_to_daily_html_table(combined, fmt_h_m)
+        return daily_summary_content(user_id, selected_date)
 
-        return (
-            make_stacked_subcategory_fig(combined, colors),
-            (table if table is not None else html.Div()),
-            build_timeline_figure(task_rows, selected_date, category_colors=colors),
-        )
+    # The date store outlives the page. Only the page's date input should trigger it.
+    @app.callback(
+        Output("daily-summary-date", "data"),
+        dates,
+        State("user-id", "data"),
+        prevent_initial_call=True,
+    )
+    def remember_daily_date(date_values, user_id):
+        if not user_id or not date_values or not date_values[0]:
+            raise PreventUpdate
+        return {"user": user_id, "date": date_values[0]}

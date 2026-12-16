@@ -114,6 +114,13 @@ Click a block to edit it or delete it with confirmation. Both parts of an
 overnight entry open the same task. A dashed outline marks a running task.
 Click it to edit the timer without stopping it. Weekly Summary remains under Analytics.
 
+## Daily Summary
+
+Daily Summary ranks categories by time on the selected day. Each category
+shows its share of the daily total and all subcategory durations underneath.
+Totals include converted metrics and exclude Sleep. The timeline below shows
+timed tasks. The selected date stays in place when you navigate away and back.
+
 ## Patterns & Trends
 
 The ranked table shows each category's share of the displayed total, logged hours,

@@ -22,8 +22,9 @@ def register_layout_callbacks(app: Dash) -> None:
         Input("url", "pathname"),
         Input("user-id", "data"),
         State("trend-filters", "data"),
+        State("daily-summary-date", "data"),
     )
-    def render_page_content(pathname, user_id, trend_filters=None):
+    def render_page_content(pathname, user_id, trend_filters=None, daily_date=None):
         # Tracking
         if pathname in ("/", "/log_time"): # default log_time
             return create_task_form(user_id)
@@ -42,7 +43,8 @@ def register_layout_callbacks(app: Dash) -> None:
 
         # Analytics
         if pathname == "/daily_summary":
-            return create_daily_summary_page(user_id)
+            saved = daily_date if daily_date and daily_date.get("user") == user_id else {}
+            return create_daily_summary_page(user_id, saved.get("date"))
         if pathname == "/weekly_summary":
             return create_weekly_summary_page(user_id)
         if pathname in ("/patterns_trends", "/patterns_trends/ranked"):

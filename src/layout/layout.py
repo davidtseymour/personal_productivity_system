@@ -18,6 +18,7 @@ def create_layout() -> dbc.Container:
             dcc.Store(id="log-task-inputs", data={}),
             dcc.Store(id="task-nav-update-store", data={}),
             dcc.Store(id="trend-filters"),
+            dcc.Store(id="daily-summary-date"),
 
 
             dcc.Store(id="last-update", data={}), # Master updater

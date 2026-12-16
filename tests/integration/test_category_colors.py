@@ -9,7 +9,7 @@ from src.data_access.settings import persist_category_settings_changes
 from src.layout.pages.settings import edit_categories_content
 from src.layout.shared_components.week_calendar import week_calendar
 from src.logic.pages.category_colors import PLOTLY_COLORWAY, load_category_palette, tint_hex_color
-from src.logic.pages.daily_summary import make_stacked_subcategory_fig
+from src.layout.pages.daily_summary import daily_ranking
 from src.logic.pages.daily_summary_timeline import build_timeline_figure
 from src.logic.pages.patterns_trends import plot_cat_from_store, plot_ts
 
@@ -77,7 +77,7 @@ class TestCategoryColors(unittest.TestCase):
         grid = week_calendar(day, rows, colors, datetime(2026, 1, 1, 12)).children[0].children[0]
         first_day = next(c for c in grid.children if "week-day" in c.className)
         self.assertEqual(first_day.children[0].style["--category"], timeline.data[0].marker.color)
-        self.assertEqual(make_stacked_subcategory_fig(rows, colors).data[0].marker.color[0], "#123456")
+        self.assertEqual(daily_ranking(rows, colors).children[1].children[0].style["--daily-color"], "#123456")
         series = pd.DataFrame({"date": [day], 1: [60]})
         self.assertEqual(plot_ts(series, {1: "Work"}, colors=colors).data[0].line.color, "#123456")
         store = {"1": {"days_present": 1, "by_category_hours": {"1": 1}}}
