@@ -1,6 +1,6 @@
 from datetime import date, datetime, timedelta
 
-from dash import Dash, Input, Output, State, ctx, no_update
+from dash import ALL, Dash, Input, Output, State, ctx, no_update
 from dash.exceptions import PreventUpdate
 import dash_bootstrap_components as dbc
 import pandas as pd
@@ -24,7 +24,7 @@ from src.logic.pages.log_time import validate_task_fields
 
 def register_calendar_callbacks(app: Dash) -> None:
     date_id = {"page": "calendar", "name": "date", "type": "date-input"}
-    _register_editor(app, date_id)
+    _register_editor(app)
     _register_changes(app)
     buttons = ["prev-week", "next-week", "this-week", "last-week", "last-seven"]
 
@@ -114,7 +114,7 @@ def register_calendar_callbacks(app: Dash) -> None:
         return week_calendar(date.fromisoformat(data["start"]), pd.DataFrame(rows), data["colors"], now)
 
 
-def _register_editor(app: Dash, date_id: dict[str, str]) -> None:
+def _register_editor(app: Dash) -> None:
     def field(name: str, kind: str = "input") -> dict[str, str]:
         return {"page": "calendar-task", "group": "task-input", "type": kind, "name": name}
 
@@ -126,20 +126,24 @@ def _register_editor(app: Dash, date_id: dict[str, str]) -> None:
         Output("calendar-open-error", "children"),
         Input("calendar-selection", "data"),
         Input("calendar-add", "n_clicks"),
-        State("weekly-calendar-data", "data"),
-        State(date_id, "value"),
+        State({"page": ALL, "name": "date", "type": "date-input"}, "value"),
+        State("url", "pathname"),
         State("user-id", "data"),
         prevent_initial_call=True,
     )
-    def open_editor(selection, add, week, start_date, user_id):
+    def open_editor(selection, add, dates, pathname, user_id):
         if not user_id:
             raise PreventUpdate
         now = datetime.now()
         try:
             if ctx.triggered_id == "calendar-add" and add:
+                if len(dates) != 1 or not dates[0]:
+                    raise ValueError("Choose a valid date first.")
+                start_date = dates[0]
                 first = date.fromisoformat(start_date)
                 today = now.date()
-                if first <= today < first + timedelta(days=7):
+                days = 1 if pathname == "/daily_summary" else 7
+                if first <= today < first + timedelta(days=days):
                     end = now.replace(second=0, microsecond=0)
                     start = end - timedelta(minutes=30)
                     minute = start.hour * 60 + start.minute
@@ -155,7 +159,7 @@ def _register_editor(app: Dash, date_id: dict[str, str]) -> None:
                 values = selected_times(selection, now)
             editor = calendar_editor(
                 user_id, values, task_id, load_quick_log_tasks(user_id),
-                colors=week["colors"] if week else load_category_palette(user_id),
+                colors=load_category_palette(user_id),
                 default_range=ctx.triggered_id == "calendar-add",
                 running=not task_id and bool(load_current_task(user_id)),
             )

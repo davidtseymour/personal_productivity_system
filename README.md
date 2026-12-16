@@ -118,8 +118,17 @@ Click it to edit the timer without stopping it. Weekly Summary remains under Ana
 
 Daily Summary ranks categories by time on the selected day. Each category
 shows its share of the daily total and all subcategory durations underneath.
-Totals include converted metrics and exclude Sleep. The timeline below shows
-timed tasks. The selected date stays in place when you navigate away and back.
+Totals include converted metrics and exclude Sleep. The selected date stays in place
+when you navigate away and back.
+
+The timeline defaults to 06:00–22:00. It expands to include earlier or
+later tasks with 30 minutes of padding, bounded by midnight on either side.
+It uses the same editor as Calendar. Click a block to
+edit or delete it, or click an empty space to add a task. Drag across empty
+time to select a range. Drag a block to move it or its edges to resize in
+15-minute increments. **Undo** reverses the last move or resize. Use **Zoom**
+for short entries. Overlapping tasks have separate rows and a dashed outline
+marks a running task.
 
 ## Patterns & Trends
 

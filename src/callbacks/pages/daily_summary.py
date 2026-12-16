@@ -61,13 +61,16 @@ def register_daily_summary_callbacks(app: Dash) -> None:
 
     @app.callback(
         Output("daily-ranking", "children"),
-        Output({"page": page, "name": "timeline-graph", "type": "graph"}, "figure"),
+        Output("day-timeline", "children"),
+        Output("day-minute", "disabled"),
         dates,
         Input("user-id", "data"),
         Input("last-update", "data"),
+        Input("timer-edit-saved", "data"),
+        Input("day-minute", "n_intervals"),
         prevent_initial_call=True,
     )
-    def update_daily_summary(date_values, user_id, last_update):
+    def update_daily_summary(date_values, user_id, last_update, _edit=None, _tick=None):
         if not user_id or not date_values or not date_values[0]:
             raise PreventUpdate
         selected_date = date_values[0]

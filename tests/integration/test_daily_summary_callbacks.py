@@ -1,5 +1,6 @@
 import json
 import unittest
+from datetime import date, datetime, timedelta
 from unittest.mock import patch
 
 from dash import Dash, html
@@ -65,7 +66,7 @@ class TestDailySummaryRanking(unittest.TestCase):
                        ('2026-05-17','u',3,'Running','Run','2026-05-17 07:00','2026-05-17 07:30',30),
                        ('2026-05-17','u',4,'Sleep','Sleep','2026-05-17 00:00','2026-05-17 06:00',360)
             """)
-        for module in ("db", "settings"):
+        for module in ("db", "settings", "current_task"):
             self.enterContext(patch(f"src.data_access.{module}.load_sql_engine", return_value=engine))
         self.ctx = self.enterContext(patch("src.callbacks.pages.daily_summary.ctx"))
         app = Dash(__name__)
@@ -89,7 +90,7 @@ class TestDailySummaryRanking(unittest.TestCase):
                 self.render(values, "u", {"user_id": "u"})
 
     def test_daily_totals_and_visible_subcategories(self):
-        table, timeline = self.render(["2026-05-17"], "u", None)
+        table, timeline, paused = self.render(["2026-05-17"], "u", None)
         self.assertEqual(table.children[0].children[1].children, "2h 0m")
         work, exercise = table.children[1].children
         self.assertEqual(work.children[0].children[2].children, "75.0%")
@@ -98,16 +99,65 @@ class TestDailySummaryRanking(unittest.TestCase):
         self.assertEqual([(item.children[0].children, item.children[-1].children)
                           for item in work.children[1].children], [("Coding", "1h 0m"), ("Reading", "30m")])
         self.assertEqual(exercise.children[1].children[0].children[0].children, "Running")
-        self.assertFalse(timeline.layout.legend.itemclick)
-        self.assertFalse(timeline.layout.legend.itemdoubleclick)
+        self.assertTrue(paused)
+        blocks = timeline.children[0].children.children[1].children
+        self.assertEqual(len(blocks), 3)
+        # The midnight Sleep entry expands the default 06:00–22:00 window to 00:00–22:00.
+        self.assertAlmostEqual(float(blocks[-1].style["left"].rstrip("%")), 100 * 9 / 22)
+        self.assertIn("Review", blocks[-1].title)
 
     def test_first_render_includes_the_report_and_complete_figure(self):
         page = create_daily_summary_page("u", "2026-05-17")
         ranking, timeline = page.children[-1].children
         self.assertEqual(ranking.children.children[0].children[1].children, "2h 0m")
-        figure = timeline.children[1].children.figure
-        self.assertTrue(figure.data)
-        self.assertIsNotNone(figure.layout.height)
+        self.assertEqual(timeline["day-timeline"].children.className, "day-view")
+        self.assertIn("calendar-editor", timeline)
+        self.assertIn("calendar-undo", timeline)
+        self.assertIn("calendar-add", timeline)
+
+    def test_editable_timeline_uses_padded_window_and_absolute_edit_times(self):
+        with self.engine.begin() as conn:
+            conn.exec_driver_sql("""
+                INSERT INTO task_data (date,user_id,category_id,subcategory,activity,start_at,end_at,duration_min)
+                VALUES ('2026-05-19','u',1,'Coding','Early','2026-05-19 05:00','2026-05-19 06:00',60),
+                       ('2026-05-19','u',1,'Coding','Late','2026-05-19 22:00','2026-05-19 23:00',60)
+            """)
+        _, view, _ = self.render(["2026-05-19"], "u", None)
+        strip = view.children[0].children.children[1]
+        self.assertEqual(getattr(strip, "data-first"), 270)
+        self.assertEqual(getattr(strip, "data-last"), 1410)
+        early, late = strip.children
+        self.assertAlmostEqual(float(early.style["left"].rstrip("%")), 100 * 30 / 1140)
+        self.assertAlmostEqual(float(late.style["width"].rstrip("%")), 100 * 60 / 1140)
+        self.assertEqual(getattr(early, "data-start-minute"), 300)
+        self.assertEqual(getattr(late, "data-end-minute"), 1380)
+
+    def test_overlap_and_overnight_blocks_keep_full_edit_times(self):
+        with self.engine.begin() as conn:
+            conn.exec_driver_sql("""
+                INSERT INTO task_data (date,user_id,category_id,subcategory,activity,start_at,end_at,duration_min)
+                VALUES ('2026-05-16','u',1,'Coding','Late','2026-05-16 23:30','2026-05-17 00:30',60)
+            """)
+        _, view, _ = self.render(["2026-05-17"], "u", None)
+        strip = view.children[0].children.children[1]
+        self.assertEqual(strip.style["--tracks"], 2)
+        late = next(block for block in strip.children if "Late" in block.title)
+        self.assertEqual(getattr(late, "data-start-minute"), -30)
+        self.assertEqual(getattr(late, "data-end-minute"), 30)
+        self.assertEqual(late.style["left"], "0.0%")
+        self.assertIsNone(late.children[3])
+        self.assertEqual(getattr(late.children[4], "data-edge"), "end")
+
+    def test_running_block_is_editable_but_has_no_resize_handles(self):
+        task = dict(category_id=1, category_name="Work", subcategory="Coding", activity="Draft",
+                    started_epoch=(datetime.now() - timedelta(minutes=20)).timestamp())
+        with patch("src.layout.pages.daily_summary.load_current_task", return_value=task):
+            _, view, paused = self.render([date.today().isoformat()], "u", None)
+        self.assertFalse(paused)
+        blocks = view.children[0].children.children[1].children
+        running = next(b for b in blocks if "running" in b.className)
+        self.assertEqual(getattr(running, "data-task"), "-1")
+        self.assertEqual(running.children[-2:], [None, None])
 
     def test_date_is_the_only_filter(self):
         page = create_daily_summary_page("u", "2026-05-17")
@@ -116,6 +166,8 @@ class TestDailySummaryRanking(unittest.TestCase):
         report, *_ = self.render(["2026-05-17"], "u", None)
         for group in report.children[1].children:
             self.assertIsInstance(group.children[0].children[0], html.Span)
+            for row in group.children[1].children:
+                self.assertIsInstance(row.children[0], html.Span)
 
     def test_breakdown_is_scoped_by_category_user_and_selected_date(self):
         with self.engine.begin() as conn:
@@ -132,10 +184,14 @@ class TestDailySummaryRanking(unittest.TestCase):
         self.assertEqual(readings, {"Work": "45m", "Exercise": "20m"})
 
     def test_empty_day_clears_timeline(self):
-        message, timeline = self.render(["2026-05-20"], "u", None)
+        message, timeline, paused = self.render(["2026-05-20"], "u", None)
         self.assertEqual(message.children, "No entries for this day.")
-        self.assertFalse(timeline.data)
-        self.assertEqual(timeline.layout.height, 60)
+        strip = timeline.children[0].children.children[1]
+        self.assertEqual(strip.children, [])
+        self.assertEqual(getattr(strip, "data-first"), 360)
+        self.assertEqual(getattr(strip, "data-last"), 1320)
+        self.assertEqual(getattr(strip, "data-date"), "2026-05-20")
+        self.assertTrue(paused)
 
 
 if __name__ == "__main__":

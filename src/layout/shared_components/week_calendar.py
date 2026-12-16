@@ -3,9 +3,11 @@ from datetime import date, datetime, timedelta
 from dash import html
 import pandas as pd
 
+from src.helpers.general import fmt_h_m
 from src.logic.pages.daily_summary_timeline import (
     _build_timeline_category_color_map,
     assign_tracks,
+    compute_horizon_window,
     normalize_intervals,
 )
 
@@ -19,9 +21,11 @@ def day_segments(tasks: pd.DataFrame, day: date) -> pd.DataFrame:
     return segments
 
 
-def _blocks(day: date, segments: pd.DataFrame, colors: dict[str, str]) -> list[html.Button]:
+def _blocks(day: date, segments: pd.DataFrame, colors: dict[str, str], *,
+            window: tuple[float, float] | None = None) -> list[html.Button]:
     blocks = []
-    minutes_per_day = 24 * 60
+    first, last = window or (0, 1440)
+    span = last - first
     for row in segments.itertuples():
         running = row.task_id == -1
         start = (row.display_start - pd.Timestamp(day)).total_seconds() / 60
@@ -32,11 +36,26 @@ def _blocks(day: date, segments: pd.DataFrame, colors: dict[str, str]) -> list[h
         label = f"{day:%a %b %d} · {times} · {category} · {activity}"
         if running:
             label += " · Running"
-        width = 100 / row.lanes
+        if window:
+            duration = fmt_h_m(row.display_duration_min).removesuffix(" 0m")
+            label += f" · {duration}"
+            position = {
+                "left": f"{100 * (start - first) / span}%",
+                "width": f"{100 * row.display_duration_min / span}%",
+                "top": f"calc({row.track} * var(--lane) + 3px)",
+            }
+        else:
+            width = 100 / row.lanes
+            position = {
+                "top": f"{100 * (start - first) / span}%",
+                "height": f"{100 * row.display_duration_min / span}%",
+                "left": f"{row.track * width}%",
+                "width": f"{width}%",
+            }
         blocks.append(html.Button(
             [
                 html.Div(("Running · " if running else "") + activity, className="fw-semibold"),
-                html.Div(category),
+                html.Div(duration if window else category),
                 html.Div(times),
                 None if running or row.clipped_left else html.Span(className="week-grip", **{"data-edge": "start"}),
                 None if running or row.clipped_right else html.Span(className="week-grip", **{"data-edge": "end"}),
@@ -51,15 +70,44 @@ def _blocks(day: date, segments: pd.DataFrame, colors: dict[str, str]) -> list[h
                 "data-start-minute": (row.start_at - pd.Timestamp(day)).total_seconds() / 60,
                 "data-end-minute": (row.end_at - pd.Timestamp(day)).total_seconds() / 60,
             },
-            style={
-                "top": f"{100 * start / minutes_per_day}%",
-                "height": f"{100 * row.display_duration_min / minutes_per_day}%",
-                "left": f"{row.track * width}%",
-                "width": f"{width}%",
-                "--category": colors.get(row.category.strip(), "#adb5bd"),
-            },
+            style={**position, "--category": colors.get(row.category.strip(), "#adb5bd")},
         ))
     return blocks
+
+
+def day_timeline(day: date, tasks: pd.DataFrame, category_colors: dict[str, str]) -> html.Div:
+    """Use the original timeline bounds for the ruler, blocks and pointer gestures."""
+    segments, tracks = assign_tracks(normalize_intervals(tasks, day))
+    colors = _build_timeline_category_color_map(segments, category_colors=category_colors) if tracks else {}
+    horizon = compute_horizon_window(segments, day)
+    first = (horizon["start_at"] - pd.Timestamp(day)).total_seconds() / 60
+    last = (horizon["end_at"] - pd.Timestamp(day)).total_seconds() / 60
+    span = last - first
+    blocks = _blocks(day, segments, colors, window=(first, last))
+    ruler = html.Div([
+        html.Span(f"{hour:02d}", style={"--tick": f"{(hour * 60 - first) / span:.6%}"})
+        for hour in range(25) if first <= hour * 60 <= last
+    ], className="day-ruler", **{"aria-hidden": "true"})
+    strip = html.Div(
+        blocks, className="day-strip",
+        style={"--tracks": max(1, tracks), "--hour-width": f"{60 / span:.6%}",
+               "--hour-offset": f"{-(first % 60) / span:.6%}"},
+        **{"data-date": day.isoformat(), "data-first": first, "data-last": last},
+    )
+    legend = html.Div([
+        html.Span(name, style={"--category": color}) for name, color in colors.items()
+    ], className="day-key")
+    return html.Div([
+        html.Div(html.Div([ruler, strip], className="day-canvas"),
+                 className="day-scroll", role="region", tabIndex=0,
+                 **{"aria-label": f"Task timeline for {day:%A, %B %d}"}),
+        html.Div([
+            legend,
+            html.Span("Click to edit or add. Drag to move, resize or select time." if blocks else
+                      "No timed tasks. Click or drag to add one.", className="day-hint"),
+            html.Span(className="day-detail", **{"aria-live": "polite"}),
+        ], className="day-caption"),
+    ], className="day-view")
 
 
 def week_calendar(start: date, tasks: pd.DataFrame, category_colors: dict[str, str], now: datetime) -> html.Div:

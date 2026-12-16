@@ -10,32 +10,44 @@ from src.layout.shared_components.components import date_cycler_row
 from src.logic.pages.calendar import week_start
 
 
+def calendar_actions():
+    return [
+        dbc.Col(dbc.Button("Undo", id="calendar-undo", color="secondary", outline=True,
+                           size="sm", disabled=True, title="Undo last move or resize"), width="auto"),
+        dbc.Col(dbc.Button("Add Task", id="calendar-add", size="sm"), width="auto"),
+    ]
+
+
+def calendar_dialogs():
+    return [
+        dcc.Store(id="calendar-selection"),
+        dcc.Store(id="calendar-change"),
+        dcc.Store(id="calendar-pending"),
+        dcc.Store(id="calendar-undo-data"),
+        dbc.Modal([
+            dbc.ModalHeader("Overlapping tasks"),
+            dbc.ModalBody(id="calendar-conflicts"),
+            dbc.ModalFooter([
+                dbc.Button("Cancel", id="calendar-drop-cancel", color="secondary", outline=True),
+                dbc.Button("Save Anyway", id="calendar-drop-confirm", color="primary"),
+            ]),
+        ], id="calendar-drop-modal", centered=True),
+        html.Div(id="calendar-drop-error", role="alert", className="text-danger"),
+        dbc.Modal(id="calendar-editor", size="xl", centered=True, scrollable=True),
+        html.Div(id="calendar-open-error", role="alert", className="text-danger"),
+    ]
+
+
 def create_calendar_page() -> dbc.Container:
     start = week_start("this-week", date.today())
     return dbc.Container(
         [
             dbc.Row([
                 dbc.Col(html.H5("Calendar", className="mb-0")),
-                dbc.Col(dbc.Button("Undo", id="calendar-undo", color="secondary", outline=True,
-                                   size="sm", disabled=True, title="Undo last move or resize"), width="auto"),
-                dbc.Col(dbc.Button("Add Task", id="calendar-add", size="sm"), width="auto"),
+                *calendar_actions(),
             ], className="g-2 align-items-center mb-2"),
-            dcc.Store(id="calendar-selection"),
+            *calendar_dialogs(),
             dcc.Store(id="calendar-jump"),
-            dcc.Store(id="calendar-change"),
-            dcc.Store(id="calendar-pending"),
-            dcc.Store(id="calendar-undo-data"),
-            dbc.Modal([
-                dbc.ModalHeader("Overlapping tasks"),
-                dbc.ModalBody(id="calendar-conflicts"),
-                dbc.ModalFooter([
-                    dbc.Button("Cancel", id="calendar-drop-cancel", color="secondary", outline=True),
-                    dbc.Button("Save Anyway", id="calendar-drop-confirm", color="primary"),
-                ]),
-            ], id="calendar-drop-modal", centered=True),
-            html.Div(id="calendar-drop-error", role="alert", className="text-danger"),
-            dbc.Modal(id="calendar-editor", size="xl", centered=True, scrollable=True),
-            html.Div(id="calendar-open-error", role="alert", className="text-danger"),
             dbc.Row([
                 dbc.Col(
                     date_cycler_row(

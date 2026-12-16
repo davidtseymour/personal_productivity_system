@@ -1,38 +1,53 @@
-from datetime import date
+from datetime import date, datetime, timedelta
 
 from dash import dcc, html
 import dash_bootstrap_components as dbc
 import pandas as pd
 
-from src.data_access.daily_summary import load_timeline_tasks_for_date
+from src.data_access.current_task import load_current_task
+from src.data_access.db import load_calendar_tasks
 from src.helpers.general import fmt_h_m
+from src.layout.pages.calendar import calendar_actions, calendar_dialogs
 from src.layout.shared_components.components import date_cycler_row
+from src.layout.shared_components.week_calendar import day_timeline
 from src.logic.pages.category_colors import load_category_palette
 from src.logic.pages.daily_summary import get_subcategory_df_for_date
-from src.logic.pages.daily_summary_timeline import build_timeline_figure
 
 
 def daily_summary_content(user_id: str, selected_date: str):
     combined = get_subcategory_df_for_date(user_id, selected_date)
-    tasks = load_timeline_tasks_for_date(user_id, selected_date)
+    day = date.fromisoformat(selected_date)
+    tasks = load_calendar_tasks(user_id, day, day + timedelta(days=1))
+    for field in ("start_at", "end_at"):
+        tasks[field] = pd.to_datetime(tasks[field], format="mixed", errors="coerce")
+    now = datetime.now()
+    running = load_current_task(user_id) if day <= now.date() else None
+    if running:
+        tasks.loc[len(tasks)] = {
+            "task_id": -1, "category_id": running["category_id"], "category": running["category_name"],
+            "subcategory": running["subcategory"], "activity": running["activity"],
+            "start_at": datetime.fromtimestamp(running["started_epoch"]), "end_at": now,
+        }
     colors = load_category_palette(user_id)
-    timeline = build_timeline_figure(tasks, selected_date, category_colors=colors)
-    timeline.update_layout(legend_itemclick=False, legend_itemdoubleclick=False)
-    if not timeline.data:
-        timeline.update_layout(height=60)
-    return daily_ranking(combined, colors), timeline
+    refresh_running = running is not None and day == now.date()
+    return daily_ranking(combined, colors), day_timeline(day, tasks, colors), not refresh_running
 
 
 def create_daily_summary_page(user_id: str, selected_date: str | None = None) -> dbc.Container:
     selected_date = selected_date or date.today().isoformat()
-    report, figure = daily_summary_content(user_id, selected_date)
+    report, bar, paused = daily_summary_content(user_id, selected_date)
     ranking = html.Section(report, id="daily-ranking")
     timeline = html.Section([
-        html.H6("Timeline"),
-        html.Div(dcc.Graph(
-            id={"page": "daily-summary", "name": "timeline-graph", "type": "graph"},
-            figure=figure, config={"displayModeBar": False}, className="daily-summary-timeline-graph",
-        ), className="daily-summary-timeline-scroll"),
+        dbc.Row([
+            dbc.Col(html.H6("Timeline", className="mb-0")),
+            dbc.Col(html.Button([html.I(className="bi bi-zoom-in me-1"), "Zoom"], id="day-zoom",
+                               type="button", className="btn btn-sm btn-outline-secondary", **{"aria-pressed": "false"}),
+                    width="auto"),
+            *calendar_actions(),
+        ], className="g-2 align-items-center mb-2"),
+        *calendar_dialogs(),
+        dcc.Interval(id="day-minute", interval=60000, disabled=paused),
+        html.Div(bar, id="day-timeline"),
     ])
     return dbc.Container([
         html.H5("Daily Summary"),
