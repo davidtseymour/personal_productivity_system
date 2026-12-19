@@ -65,21 +65,35 @@
 .week-day.today {
     background-color: rgba(var(--bs-primary-rgb), .035);
 }
-.week-now {
+.week-now, .day-now {
     position: absolute;
-    inset-inline: 0;
     z-index: 2;
     pointer-events: none;
     color: black;
+}
+.week-now {
+    inset-inline: 0;
     height: 3px;
     background: repeating-linear-gradient(to right, currentColor 0 10px, transparent 10px 14px);
     transform: translateY(-50%);
 }
 .week-now::before {
-    content: "";
-    position: absolute;
     top: 50%;
     transform: translateY(-50%);
+}
+.day-now {
+    inset-block: 0;
+    width: 3px;
+    transform: translateX(-50%);
+    background: repeating-linear-gradient(to bottom, currentColor 0 10px, transparent 10px 14px);
+}
+.day-now::before {
+    left: 50%;
+    transform: translateX(-50%);
+}
+.week-now::before, .day-now::before {
+    content: "";
+    position: absolute;
     width: .625rem;
     height: .625rem;
     border-radius: 50%;

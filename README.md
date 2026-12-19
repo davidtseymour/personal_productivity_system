@@ -123,6 +123,7 @@ when you navigate away and back.
 
 The timeline defaults to 06:00–22:00. It expands to include earlier or
 later tasks with 30 minutes of padding, bounded by midnight on either side.
+A dashed black line marks the current time on today’s timeline.
 It uses the same editor as Calendar. Click a block to
 edit or delete it, or click an empty space to add a task. Drag across empty
 time to select a range. Drag a block to move it or its edges to resize in

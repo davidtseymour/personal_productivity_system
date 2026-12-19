@@ -148,6 +148,24 @@ class TestDailySummaryRanking(unittest.TestCase):
         self.assertIsNone(late.children[3])
         self.assertEqual(getattr(late.children[4], "data-edge"), "end")
 
+    def test_current_time_without_running_task_respects_selected_day_and_window(self):
+        day = date(2026, 5, 20)
+        with patch("src.layout.pages.daily_summary.datetime") as clock:
+            for now, expected in [
+                (datetime(2026, 5, 20, 14), "50.000000%"),
+                (datetime(2026, 5, 20, 14, 15), "51.562500%"),
+                (datetime(2026, 5, 20, 5, 59), None),
+                (datetime(2026, 5, 20, 22, 1), None),
+                (datetime(2026, 5, 21, 14), None),
+            ]:
+                clock.now.return_value = now
+                _, view, paused = self.render([day.isoformat()], "u", None)
+                strip = view.children[0].children.children[1]
+                markers = [item for item in strip.children if item.className == "day-now"]
+                self.assertEqual(paused, now.date() != day)
+                self.assertEqual([m.style["left"] for m in markers], [expected] if expected else [])
+                self.assertIn("No timed tasks", str(view))
+
     def test_running_block_is_editable_but_has_no_resize_handles(self):
         task = dict(category_id=1, category_name="Work", subcategory="Coding", activity="Draft",
                     started_epoch=(datetime.now() - timedelta(minutes=20)).timestamp())

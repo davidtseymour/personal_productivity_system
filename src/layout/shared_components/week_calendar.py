@@ -75,7 +75,7 @@ def _blocks(day: date, segments: pd.DataFrame, colors: dict[str, str], *,
     return blocks
 
 
-def day_timeline(day: date, tasks: pd.DataFrame, category_colors: dict[str, str]) -> html.Div:
+def day_timeline(day: date, tasks: pd.DataFrame, category_colors: dict[str, str], now: datetime) -> html.Div:
     """Use the original timeline bounds for the ruler, blocks and pointer gestures."""
     segments, tracks = assign_tracks(normalize_intervals(tasks, day))
     colors = _build_timeline_category_color_map(segments, category_colors=category_colors) if tracks else {}
@@ -88,8 +88,16 @@ def day_timeline(day: date, tasks: pd.DataFrame, category_colors: dict[str, str]
         html.Span(f"{hour:02d}", style={"--tick": f"{(hour * 60 - first) / span:.6%}"})
         for hour in range(25) if first <= hour * 60 <= last
     ], className="day-ruler", **{"aria-hidden": "true"})
+    minutes = now.hour * 60 + now.minute
+    marker = []
+    if day == now.date() and first <= minutes <= last:
+        marker.append(html.Div(
+            className="day-now",
+            style={"left": f"{(minutes - first) / span:.6%}"},
+            **{"aria-label": f"Current time {now:%H:%M}"},
+        ))
     strip = html.Div(
-        blocks, className="day-strip",
+        blocks + marker, className="day-strip",
         style={"--tracks": max(1, tracks), "--hour-width": f"{60 / span:.6%}",
                "--hour-offset": f"{-(first % 60) / span:.6%}"},
         **{"data-date": day.isoformat(), "data-first": first, "data-last": last},

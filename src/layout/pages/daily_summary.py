@@ -29,8 +29,7 @@ def daily_summary_content(user_id: str, selected_date: str):
             "start_at": datetime.fromtimestamp(running["started_epoch"]), "end_at": now,
         }
     colors = load_category_palette(user_id)
-    refresh_running = running is not None and day == now.date()
-    return daily_ranking(combined, colors), day_timeline(day, tasks, colors), not refresh_running
+    return daily_ranking(combined, colors), day_timeline(day, tasks, colors, now), day != now.date()
 
 
 def create_daily_summary_page(user_id: str, selected_date: str | None = None) -> dbc.Container:

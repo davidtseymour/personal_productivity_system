@@ -1,6 +1,15 @@
-// Position each newly mounted week once. Minute updates preserve the user's scroll.
+// Position each newly mounted calendar once. Minute updates preserve the user's scroll.
 (function () {
     function initialize() {
+        const current = document.querySelector(".day-now");
+        if (current && !current.dataset.ready) {
+            current.dataset.ready = "true";
+            const scroller = current.closest(".day-scroll");
+            const x = current.offsetLeft;
+            if (x < scroller.scrollLeft + 6 || x > scroller.scrollLeft + scroller.clientWidth - 6) {
+                scroller.scrollLeft = x - scroller.clientWidth / 2;
+            }
+        }
         const view = document.querySelector(".week-scroll");
         if (!view || view.dataset.ready) return;
         const day = view.querySelector(".week-day");
@@ -108,7 +117,9 @@
             const enlarged = document.getElementById("day-timeline").classList.toggle("enlarged");
             zoom.setAttribute("aria-pressed", String(enlarged));
             zoom.classList.toggle("active", enlarged);
-            view.scrollLeft = center * view.scrollWidth - view.clientWidth / 2;
+            const marker = view.querySelector(".day-now");
+            const target = enlarged && marker ? marker.offsetLeft : center * view.scrollWidth;
+            view.scrollLeft = target - view.clientWidth / 2;
             return;
         }
         const header = event.target.closest("button.week-heading");

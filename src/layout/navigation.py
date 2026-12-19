@@ -41,6 +41,13 @@ def create_left_navigation() -> html.Div:
                                 active="exact",
                                 className="py-2",
                             ),
+                        ],
+                        vertical=True,
+                        className="flex-column",
+                    ),
+                    html.Div("Planning and Review", className="text-muted fw-semibold mt-3"),
+                    dbc.Nav(
+                        [
                             dbc.NavLink(
                                 [html.I(className="bi bi-clipboard-check me-2"), "Daily Reflection"],
                                 href="/daily_reflection",
