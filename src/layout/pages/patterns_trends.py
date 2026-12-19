@@ -2,7 +2,7 @@ from dash import dcc, html
 import dash_bootstrap_components as dbc
 
 from src.data_access.db import load_category_id_to_name
-from src.layout.pages.trend_views import trend_panels
+from src.layout.pages.trend_views import HEALTH_PERIODS, trend_panels
 from src.logic.pages.category_colors import load_category_palette
 from src.logic.pages.patterns_trends import get_task_summary_data, plot_ts
 
@@ -48,4 +48,16 @@ def create_trends_page(
             ]),
         ], className="trend-controls"),
         trend_panels(fig_ts),
+        html.Section([
+            html.Div([
+                html.H6("Daily metrics", className="mb-0"),
+                dbc.RadioItems(
+                    id="health-period", value=filters.get("health_period", "28"),
+                    options=HEALTH_PERIODS,
+                    className="trend-period", inputClassName="btn-check",
+                    labelClassName="btn btn-sm btn-outline-primary", labelCheckedClassName="active",
+                ),
+            ], className="trend-controls"),
+            html.Div(id="health-charts", className="health-charts"),
+        ], className="border-top"),
     ], className="trend-option")

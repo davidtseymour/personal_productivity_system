@@ -10,6 +10,48 @@ This project is a lightweight Dash app that supports:
 
 It’s designed around a simple idea: keep the UI fast, keep the data model explicit, and make it easy to extend.
 
+## Home and screen budget
+
+Open **Home → Customize** to choose the Screen budget, Productivity score
+and any of your Daily Metrics. New metric definitions appear as choices
+automatically. Select the ones you want and click **Save**. Selections are
+saved per user. Renaming a metric keeps its selection when its key stays
+the same. Duration cards show decimal hours. Other cards use the configured
+units, even when a metric also contributes minutes to a category.
+
+Home charts show a smoothed seven-day moving average. The bold value is the
+average of recorded daily values over the selected period. Use **7D**, **14D**,
+**1M** or **1Y** on any chart to change the saved period for all Home charts.
+Customize also offers 28 completed days (the default) and all time.
+Zero readings for resting heart rate and sleep score are treated as missing.
+Other metrics retain recorded zeros. Unlogged days appear as gaps.
+
+Productivity score shows daily totals in decimal hours, excluding Sleep and
+Screen regardless of budget settings. Days with only Sleep or Screen count
+as 0.00 productive hours.
+
+Edit the screen budget and its categories in Customize. Each user's first
+visit sets the start date.
+By default, every four minutes from the sidebar's productive categories earn
+one minute. The opening balance is zero. Overlapping productive entries still
+count in full. The budget uses completed tasks and minute-convertible daily
+metrics, including all sources in Screen. Add new categories in Customize.
+
+Each day carries forward the previous balance plus earned time minus usage.
+The positive balance is capped at 600 minutes after that calculation. Debt
+has no floor, with a warning at −180 minutes. The app replays the selected
+period on load or refresh, including edits and settings changes.
+
+Overlapping timed screen tasks on the same log date count once. Within a
+category and named subcategory, the larger of task minutes and summed daily
+metrics counts. Separate metrics are additive because totals have no session
+timestamps. The budget uses logged usage only. Days without screen records
+count as zero usage. Adding or editing an entry recalculates that day’s
+balance and all subsequent balances.
+Days without productive records earn no credit.
+
+The database role needs permission to create `home_settings` on first use.
+
 ## Timing a task
 
 On Log Time, choose a Quick Log preset or enter a category, subcategory and activity.

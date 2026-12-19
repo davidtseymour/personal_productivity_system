@@ -3,6 +3,7 @@ from datetime import datetime
 from dash import Dash, Input, Output, State, ctx, html, no_update
 import dash_bootstrap_components as dbc
 
+from src.layout.pages.home import create_home_page
 from src.layout.pages.calendar import create_calendar_page
 from src.layout.pages.daily_metrics import create_daily_metrics_page
 from src.layout.pages.daily_task_log import create_daily_task_log_page
@@ -26,7 +27,9 @@ def register_layout_callbacks(app: Dash) -> None:
     )
     def render_page_content(pathname, user_id, trend_filters=None, daily_date=None):
         # Tracking
-        if pathname in ("/", "/log_time"): # default log_time
+        if pathname == "/":
+            return create_home_page(user_id)
+        if pathname == "/log_time":
             return create_task_form(user_id)
         if pathname == "/calendar":
             return create_calendar_page()

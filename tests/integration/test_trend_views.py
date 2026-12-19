@@ -1,12 +1,17 @@
 import unittest
+from datetime import date
+from math import isnan
 from unittest.mock import patch
 
+import pandas as pd
 from dash import Dash, dcc
+from scipy.ndimage import gaussian_filter1d
 
 from src.callbacks.layout import register_layout_callbacks
 from src.callbacks.pages.patterns_trends import register_trends_callbacks
 from src.layout.navigation import create_left_navigation
-from src.logic.pages.patterns_trends import BUTTON_TO_DAYS, plot_cat_from_store
+from src.logic.pages.patterns_trends import BUTTON_TO_DAYS, health_series, plot_cat_from_store
+from src.layout.pages.trend_views import health_charts
 from src.logic.pages.trend_views import summary_rows
 from tests.integration.test_current_task import timer_test_engine
 
@@ -14,6 +19,7 @@ from tests.integration.test_current_task import timer_test_engine
 class TestTrendViews(unittest.TestCase):
     def setUp(self):
         engine = timer_test_engine()
+        self.engine = engine
         self.addCleanup(engine.dispose)
         self.enterContext(patch("src.data_access.db.load_sql_engine", return_value=engine))
         self.enterContext(patch("src.data_access.settings.load_sql_engine", return_value=engine))
@@ -100,3 +106,72 @@ class TestTrendViews(unittest.TestCase):
                 self.assertEqual(hidden, selected == "all")
                 ops = patch.to_plotly_json()["operations"]
                 self.assertEqual([op["params"]["value"] for op in ops if op["location"][-1] == "opacity"], expected)
+
+    def test_health_readings_use_calendar_windows_and_preserve_gaps(self):
+        with self.engine.begin() as conn:
+            conn.exec_driver_sql("""
+                INSERT INTO daily_metric_values VALUES
+                ('rhr','u','2026-01-01',100), ('rhr','u','2026-01-02',60),
+                ('rhr','u','2026-01-08',64), ('rhr','u','2026-01-10',68),
+                ('rhr','u','2026-01-15',80), ('rhr','v','2026-01-09',78),
+                ('sleep_score','u','2026-01-08',84), ('sleep_score','u','2026-01-14',90)
+            """)
+        today = date(2026, 1, 15)
+        series = health_series("u", "7", today)
+        self.assertEqual(len(series), 7)
+        self.assertEqual(series.rhr.dropna().tolist(), [64, 68])
+        self.assertEqual(series.rhr_average.iloc[0], 62)
+        self.assertTrue(isnan(series.rhr_average.iloc[1]))
+        self.assertEqual(series.rhr_average.iloc[2], 66)
+        self.assertEqual(series.sleep_score_average.iloc[-1], 87)
+        self.assertEqual(health_series("u", "-1", today).rhr.count(), 4)
+        heart, sleep = health_charts(series)
+        self.assertIn("66.0 bpm", str(heart.children[1]))
+        self.assertIn("87.0", str(sleep.children[1]))
+        self.assertEqual(len(heart.children[-1].figure.data), 2)
+        heart, sleep = health_charts(health_series("v", "7", today))
+        self.assertEqual(len(heart.children[-1].figure.data), 1)
+        self.assertIn("No readings", str(sleep))
+
+    def test_zero_health_readings_are_missing(self):
+        with self.engine.begin() as conn:
+            for key, value in [("rhr", 60), ("sleep_score", 80)]:
+                conn.exec_driver_sql("""
+                    INSERT INTO daily_metric_values VALUES
+                    (?, 'u', '2026-01-11', ?), (?, 'u', '2026-01-12', 0),
+                    (?, 'u', '2026-01-13', ?), (?, 'u', '2026-01-14', 0),
+                    (?, 'v', '2026-01-14', 0)
+                """, (key, value, key, key, value + 4, key, key))
+        today = date(2026, 1, 15)
+        series = health_series("u", "7", today)
+        for key, average, chart in zip(("rhr", "sleep_score"), (62, 82), health_charts(series)):
+            self.assertTrue(isnan(series[key].iloc[-3]))
+            self.assertTrue(isnan(series[f"{key}_average"].iloc[-1]))
+            self.assertEqual(series[f"{key}_average"].iloc[-2], average)
+            self.assertIn("Jan 13, 2026", str(chart.children[1]))
+            self.assertIn(f"Period average {average}.0", str(chart.children[1]))
+        for chart in health_charts(health_series("v", "-1", today)):
+            self.assertIn("No readings", str(chart))
+
+    def test_metric_period_is_independent_and_scoped_to_user(self):
+        saved = {"user": "u", "period": "1", "health_period": "365"}
+        for user, expected in [("u", "365"), ("v", "28")]:
+            page = self.route("/patterns_trends", user, saved)
+            controls = {c.id: c.value for c in page._traverse() if hasattr(c, "value") and hasattr(c, "id")}
+            self.assertEqual(controls["health-period"], expected)
+            self.assertEqual(controls["trend-period"], "1")
+
+    def test_home_only_smooths_the_moving_average_within_contiguous_runs(self):
+        data = pd.DataFrame({
+            "rhr": [55, 68, 72, None, 89, 91],
+            "rhr_average": [55, 60, 65, None, 90, 90],
+        }, index=pd.date_range("2026-01-01", periods=6))
+        chart, = health_charts(data, ["rhr"], smoothed_only=True)
+        trace, = chart.children[-1].figure.data
+        self.assertEqual(trace.name, "Smoothed 7-day average")
+        self.assertEqual(list(trace.y[:3]), list(gaussian_filter1d([55., 60., 65.], sigma=1.5)))
+        self.assertTrue(isnan(trace.y[3]))
+        self.assertEqual(list(trace.y[4:]), [90, 90])
+        self.assertFalse(trace.connectgaps)
+        original, = health_charts(data, ["rhr"])
+        self.assertEqual(len(original.children[-1].figure.data), 2)

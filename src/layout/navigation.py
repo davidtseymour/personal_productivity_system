@@ -20,6 +20,10 @@ def create_left_navigation() -> html.Div:
             # TOP
             html.Div(
                 [
+                    dbc.Nav([
+                        dbc.NavLink([html.I(className="bi bi-house me-2"), "Home"],
+                                    href="/", active="exact", className="py-2"),
+                    ], vertical=True, className="mb-2"),
                     html.Div("Tracking", className="text-muted fw-semibold"),
                     dbc.Nav(
                         [

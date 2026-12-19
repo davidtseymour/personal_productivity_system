@@ -6,7 +6,7 @@ from typing import Any
 from dateutil.relativedelta import relativedelta
 from dotenv import load_dotenv
 import pandas as pd
-from sqlalchemy import Date, DateTime, Engine, create_engine, text
+from sqlalchemy import Date, DateTime, Engine, bindparam, create_engine, text
 
 load_dotenv()
 
@@ -767,3 +767,16 @@ def load_weekly_summary_minutes_by_day(
         sql, engine,
         params={"user_id": user_id, "start_date": start_date, "end_date": end_date},
     )
+
+
+def load_metric_trends(user_id: str, start: date, end: date, keys: list[str]) -> pd.DataFrame:
+    sql = text("""
+        SELECT date, metric_key, value_num
+        FROM daily_metric_values
+        WHERE user_id = :user_id AND date >= :start AND date < :end
+          AND metric_key IN :keys AND value_num IS NOT NULL
+        ORDER BY date
+    """).bindparams(bindparam("keys", expanding=True))
+    return pd.read_sql(sql, load_sql_engine(), params={
+        "user_id": user_id, "start": start, "end": end, "keys": keys,
+    })

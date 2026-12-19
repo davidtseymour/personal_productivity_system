@@ -5,12 +5,16 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
+from dateutil.relativedelta import relativedelta
 from scipy.ndimage import gaussian_filter1d
 
-from src.data_access.db import load_daily_metrics_base_for_view_trend, load_tasks_base_for_view_trend
+from src.data_access.db import load_daily_metrics_base_for_view_trend, load_metric_trends, load_tasks_base_for_view_trend
+from src.data_access.db import load_weekly_summary_minutes_by_day
 from src.logic.pages.category_colors import ordered_category_color_map
 
 # -- HELPERS --
+
+TREND_SMOOTHING_SIGMA = 1.5
 
 BUTTON_TO_DAYS = {
     "btn-1": 1,
@@ -148,7 +152,7 @@ def plot_ts(
     category_dict: dict[str, str],
     do_smoothing: bool = True,
     roll_period: int = 7,
-    smoothing_sigma: float = 1.5,
+    smoothing_sigma: float = TREND_SMOOTHING_SIGMA,
     colors: dict[str, str] | None = None,
 ) -> go.Figure:
     """
@@ -368,3 +372,75 @@ def plot_cat_from_store(
     fig.update_yaxes(title_text="Avg Time per Week (hours)", row=1, col=2)
 
     return fig
+
+
+def trend_start(period: str, today: dt.date) -> dt.date | None:
+    if period == "1m":
+        return today - relativedelta(months=1)
+    if period == "1y":
+        return today - relativedelta(years=1)
+    return today - dt.timedelta(days=int(period)) if int(period) > 0 else None
+
+
+HEALTH_KEYS = ("rhr", "sleep_score")
+
+
+def _metric_readings(user_id, start, today, keys):
+    """Include six earlier days so the first displayed average has a full window."""
+    first = start - dt.timedelta(days=6) if start else dt.date.min
+    readings = load_metric_trends(user_id, first, today, keys)
+    missing = readings["metric_key"].isin(HEALTH_KEYS) & readings["value_num"].eq(0)
+    readings = readings.loc[~missing].copy()
+    readings["date"] = pd.to_datetime(readings["date"])
+    return readings.pivot(index="date", columns="metric_key", values="value_num")
+
+
+def health_series(user_id: str, period: str, today: dt.date) -> pd.DataFrame:
+    start = trend_start(period, today)
+    daily = _metric_readings(user_id, start, today, list(HEALTH_KEYS))
+    return _daily_trend(daily, start, today) if not daily.empty else pd.DataFrame()
+
+
+def metric_series(user_id, period, today, selected):
+    """Keep each metric separate so user-defined keys cannot collide with derived columns."""
+    start = trend_start(period, today)
+    daily = _metric_readings(user_id, start, today, list(selected))
+    result = {}
+    for key, spec in selected.items():
+        if key not in daily:
+            result[key] = pd.DataFrame()
+            continue
+        values = daily[key].dropna()
+        if spec["is_duration"]:
+            values = values / 60
+        result[key] = _daily_trend(values.to_frame(), start, today)
+    return result
+
+
+def productivity_series(user_id: str, period: str, today: dt.date) -> pd.DataFrame:
+    start = trend_start(period, today)
+    first = start - dt.timedelta(days=6) if start else dt.date.min
+    summary = load_weekly_summary_minutes_by_day(user_id, first, (today - first).days)
+    if summary.empty:
+        return pd.DataFrame()
+    # Match Today's Summary rounding. A logged day with only Sleep or Screen earns zero.
+    excluded = summary["category_name"].isin(["Sleep", "Screen"])
+    summary["productivity"] = summary["total_minutes"].fillna(0).round().mask(excluded, 0)
+    daily = summary.groupby(pd.to_datetime(summary["date"]))[["productivity"]].sum() / 60
+    return _daily_trend(daily, start, today)
+
+
+def _daily_trend(daily, start, today):
+    calendar = pd.date_range(start or daily.index.min(), today - dt.timedelta(days=1))
+    result = daily.reindex(calendar)
+    for key in daily:
+        averages = daily[key].rolling("7D", min_periods=2).mean()
+        result[f"{key}_average"] = averages.reindex(calendar).where(result[key].notna())
+    return result
+
+def smooth_average(average: pd.Series) -> pd.Series:
+    """Apply the time chart filter separately to each uninterrupted run."""
+    result = average.copy()
+    for _, run in average.dropna().groupby(average.isna().cumsum()):
+        result.loc[run.index] = gaussian_filter1d(run.to_numpy(dtype=float), sigma=TREND_SMOOTHING_SIGMA)
+    return result

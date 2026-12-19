@@ -61,3 +61,36 @@
 }
 .trend-focus i { font-size: .68rem; color: var(--bs-secondary-color); }
 .trend-focus:hover, .trend-focus:focus-visible { color: var(--bs-primary); }
+
+.health-charts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+    gap: 1.5rem;
+    padding-block: 1rem;
+}
+.health-charts section { min-width: 0; }
+.metric-chart { height: 16rem; }
+#home-content .metric-chart {
+    flex: 1 0 7.5rem;
+    height: 0;
+}
+.health-charts .trend-note,
+#home-content .trend-note { display: inline; }
+
+.home-range .btn {
+    font-size: .72rem;
+    font-weight: 500;
+    padding: .18rem .42rem;
+    min-width: 2rem;
+    font-variant-numeric: tabular-nums;
+    --bs-btn-border-color: var(--bs-border-color);
+    --bs-btn-active-bg: var(--bs-primary);
+    --bs-btn-active-border-color: var(--bs-primary);
+}
+
+.home-card-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    gap: .35rem .75rem;
+    overflow-wrap: anywhere;
+}
