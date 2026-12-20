@@ -12,30 +12,35 @@ It’s designed around a simple idea: keep the UI fast, keep the data model expl
 
 ## Home and screen budget
 
-Open **Home → Customize** to choose Screen budget, Today’s Progress, Productivity score
+Open **Home → Customize** to choose Screen budget, Progress, Productivity score
 and any of your Daily Metrics or activity categories. New definitions appear as choices
 automatically. Select the ones you want and click **Save**. Selections are
 saved per user. Renaming a metric keeps its selection when its key stays
 the same. Duration cards show decimal hours. Other cards use the configured
 units, even when a metric also contributes minutes to a category.
 
-**Today’s Progress** compares decimal hours from midnight to the current local
-time over the previous four weeks. By default, Monday through Friday are
-compared with prior weekdays and Saturday and Sunday with prior weekend days.
-Select **Last 28 days** to include both groups. Bars show
-today, markers show the average, and Diff is today minus that average. The
-card refreshes every minute and includes the running task. It splits non-sleep overnight
-tasks at midnight and counts overlapping activities separately. Productivity
-excludes Sleep and Screen.
+**Progress** compares decimal hours through the current local time. The
+card updates every minute, includes the running task and remembers the view
+for each user in this browser. Bars show actual hours, markers show the
+average, and Diff is actual hours minus the average.
 
-Sleep counts in full for both today and the benchmark. Timed sleep belongs
-to the wake-up date. Sleep durations and daily totals use their recorded date.
+- **Today** (default) compares time since midnight with the previous four
+  weeks of weekdays or weekend days, matching today.
+- **Week to date** compares Monday through now with the same window in each
+  of the previous four weeks. For example, at noon on Wednesday, each window
+  covers all of Monday and Tuesday and Wednesday through noon. Completed days
+  include duration-only tasks and full Daily Metrics.
 
-Other Daily Metrics that convert to minutes count in full today. For past days, the
-benchmark estimates their contribution using the fraction of the local day
-elapsed (50% at noon). Other timed tasks use actual timestamps. Duration-only
-tasks outside Sleep are excluded. A day with only later tasks counts as zero so far.
-The benchmark requires two prior days with timed tasks or eligible metrics.
+The benchmark averages windows with at least one eligible record and requires
+two such days or weeks. A partially logged week contributes its recorded
+hours. A day with only later timed tasks counts as zero so far.
+
+Progress counts overlapping activities separately. Productivity excludes
+Sleep and Screen. Sleep always counts in full on the wake-up date for timed
+entries or the recorded date for durations and metrics. Other timed tasks
+split at midnight. For the final, partial day, duration-only tasks outside
+Sleep are excluded. Daily Metrics that convert to minutes count in full today
+and are prorated on the corresponding historical day (50% at noon).
 
 Under **Category cards**, select categories to chart their daily totals in
 decimal hours using their saved colors. The totals include tasks and converted

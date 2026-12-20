@@ -42,17 +42,19 @@ def register_home_callbacks(app: Dash):
         return False, no_update, "", datetime.now().isoformat()
 
     @app.callback(
-        Output("progress-body", "children"),
-        Input("progress-period", "value"), Input("home-clock", "n_intervals"),
+        Output("progress-caption", "children"), Output("progress-body", "children"),
+        Input("progress-view", "value"),
+        Input("home-clock", "n_intervals"),
         Input("timer-edit-saved", "data"),
         State("home-owner", "data"), State("user-id", "data"),
     )
-    def refresh_progress(period, ticks, edited, owner, user_id):
+    def refresh_progress(view, ticks, edited, owner, user_id):
         if not user_id or user_id != owner:
             raise PreventUpdate
         now = datetime.now()
-        rows, count = load_progress(user_id, now, match_day_type=period != "all")
-        return progress_body(rows, count, now, fetch_user_categories_sort_order_rows(user_id))
+        weekly = view == "week"
+        rows, count = load_progress(user_id, now, weekly=weekly)
+        return progress_body(rows, count, now, fetch_user_categories_sort_order_rows(user_id), weekly)
 
     @app.callback(
         Output("home-content", "children"), Output("home-today", "data"),

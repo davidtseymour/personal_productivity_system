@@ -4,21 +4,24 @@ import dash_bootstrap_components as dbc
 from src.logic.pages.category_colors import category_palette
 
 
-def progress_card(user_id, today):
-    matching = "Weekends only" if today.weekday() >= 5 else "Weekdays only"
+def progress_card(user_id):
     return dbc.Card(dbc.CardBody([
         html.Div([
-            html.H6([html.I(className="bi bi-bar-chart-line me-2"), "Today’s Progress"], className="mb-0"),
-            dbc.Select(id="progress-period", value="matched", size="sm", persistence=user_id,
-                       persistence_type="memory", style={"width": "auto"},
-                       options=[{"label": matching, "value": "matched"},
-                                {"label": "Last 28 days", "value": "all"}]),
+            html.H6([html.I(className="bi bi-bar-chart-line me-2"), "Progress"], className="mb-0"),
+            dbc.RadioItems(
+                id="progress-view", value="today", persistence=user_id, persistence_type="local",
+                options=[{"label": "Today", "value": "today"}, {"label": "Week to date", "value": "week"}],
+                className="trend-period", inputClassName="btn-check",
+                labelClassName="btn btn-sm btn-outline-primary", labelCheckedClassName="active",
+            ),
         ], className="d-flex align-items-center justify-content-between flex-wrap gap-1"),
+        html.Div(id="progress-caption", className="text-secondary small my-1"),
         html.Div(id="progress-body", className="progress-body", children="Loading progress…"),
     ], className="d-flex flex-column pb-2"), className="today-progress-card")
 
 
-def progress_body(rows, count, now, categories):
+def progress_body(rows, count, now, categories, weekly=False):
+    column = "This week" if weekly else "Today"
     colors = category_palette(categories)
     peak = max(max(row.today, row.average or 0) for row in rows) or 1
     body = []
@@ -34,15 +37,16 @@ def progress_body(rows, count, now, categories):
             bars.append(html.Span(className="progress-marker", style={"left": f"{row.average / peak:.2%}"}))
         body.append(html.Tr([
             html.Th(html.Span(row.name, title=row.name), scope="row"),
-            html.Td(html.Div(bars, className="progress-track", title="Bar shows today. Marker shows the average.")),
+            html.Td(html.Div(bars, className="progress-track", title=f"Bar shows {column.lower()}. Marker shows the average.")),
             html.Td(f"{row.today:.2f}"), html.Td(average), html.Td(difference),
         ]))
-    sample = f"{count} prior days" if count >= 2 else "Need 2 prior days"
-    return [
-        html.Div(f"Through {now:%H:%M} · {sample}", className="text-secondary small my-1",
-                 title="Sleep counts in full. Other daily metrics are prorated only for past days."),
-        html.Div(html.Table([
-            html.Thead(html.Tr([html.Th("Hours", colSpan=2), html.Th("Today"), html.Th("Avg"), html.Th("Diff")])),
-            html.Tbody(body),
-        ], className="progress-comparison"), className="progress-scroll"),
-    ]
+    unit = "weeks" if weekly else ("weekend days" if now.weekday() >= 5 else "weekdays")
+    sample = f"{count} prior {unit}" if count >= 2 else f"Need 2 prior {unit}"
+    through = f"Mon – {now:%a %H:%M}" if weekly and now.weekday() else f"Through {now:%H:%M}"
+    caption = html.Span(f"{through} · {sample}",
+                        title="Sleep counts in full. Only the last day’s historical metrics are prorated.")
+    table = html.Div(html.Table([
+        html.Thead(html.Tr([html.Th("Hours", colSpan=2), html.Th(column), html.Th("Avg"), html.Th("Diff")])),
+        html.Tbody(body),
+    ], className="progress-comparison"), className="progress-scroll")
+    return caption, table

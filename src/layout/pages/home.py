@@ -89,7 +89,7 @@ def metric_specs(user_id):
 def settings_fields(settings, categories, specs):
     options = [{"label": c["category_name"], "value": c["category_id"]} for c in categories]
     card_options = [{"label": "Screen budget", "value": "budget"},
-                    {"label": "Today’s Progress", "value": "progress"},
+                    {"label": "Progress", "value": "progress"},
                     {"label": "Productivity score", "value": "productivity"}]
     card_options.extend({"label": spec["display_name"] or key, "value": METRIC_PREFIX + key}
                         for key, spec in specs.items())
@@ -136,7 +136,7 @@ def home_cards(user_id, settings, today, specs=None, categories=None):
             budget_summary(history, settings),
         ])))
     if "progress" in settings["cards"]:
-        cards.append(progress_card(user_id, today))
+        cards.append(progress_card(user_id))
     cards.extend(trend_cards(user_id, settings, today, specs, categories))
     return cards or [html.P("Choose cards in Customize.", className="text-muted")]
 

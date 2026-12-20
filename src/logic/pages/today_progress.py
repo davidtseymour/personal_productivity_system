@@ -15,22 +15,35 @@ class ProgressRow:
     average: float | None
 
 
-def progress_rows(intervals, now, match_day_type=True, metrics=()):
-    """Compare hours from local midnight through the same wall-clock time each day."""
+def _period_start(day, weekly):
+    return day - timedelta(days=day.weekday()) if weekly else day
+
+
+def progress_rows(intervals, now, metrics=(), *, weekly=False):
+    """Compare elapsed time by day or Monday-based week, up to the same local time."""
     today = now.date()
-    first = today - timedelta(days=28)
+    current_start = _period_start(today, weekly)
+    first = current_start - timedelta(weeks=4)
     weekend = today.weekday() >= 5
-    daily = defaultdict(lambda: defaultdict(float))
+    periods = defaultdict(lambda: defaultdict(float))
 
     def matches(day):
-        return not match_day_type or (day.weekday() >= 5) == weekend
+        if weekly:
+            return day.weekday() <= today.weekday()
+        return (day.weekday() >= 5) == weekend
 
-    # Today's entries are already measured. Historical totals have no timestamps.
+    def completed(day):
+        return weekly and day.weekday() < today.weekday()
+
+    def add(day, name, hours):
+        periods[_period_start(day, weekly)][name] += hours
+
+    # Only the corresponding partial day in previous periods needs an estimate.
     elapsed_fraction = (now - datetime.combine(today, datetime.min.time())) / timedelta(days=1)
     for day, name, minutes in metrics:
         if first <= day <= today and matches(day):
-            fraction = 1 if day == today or name == "Sleep" else elapsed_fraction
-            daily[day][name] += minutes / 60 * fraction
+            fraction = 1 if day == today or completed(day) or name == "Sleep" else elapsed_fraction
+            add(day, name, minutes / 60 * fraction)
 
     for name, start, end in intervals:
         if not name or end <= start:
@@ -39,7 +52,7 @@ def progress_rows(intervals, now, match_day_type=True, metrics=()):
             # Keep a night together on the wake-up date, including across weekends.
             day = end.date()
             if first <= day <= today and matches(day):
-                daily[day][name] += (end - start).total_seconds() / 3600
+                add(day, name, (end - start).total_seconds() / 3600)
             continue
         day = max(first, start.date())
         while day <= today:
@@ -47,14 +60,14 @@ def progress_rows(intervals, now, match_day_type=True, metrics=()):
             if midnight >= end:
                 break
             if matches(day):
-                cutoff = datetime.combine(day, now.time())
+                cutoff = midnight + timedelta(days=1) if completed(day) else datetime.combine(day, now.time())
                 elapsed = min(end, cutoff) - max(start, midnight)
                 # A day logged only after the cutoff is a valid zero at this hour.
-                daily[day][name] += max(0, elapsed.total_seconds()) / 3600
+                add(day, name, max(0, elapsed.total_seconds()) / 3600)
             day += timedelta(days=1)
 
-    current = daily.pop(today, {})
-    names = set(current).union(*daily.values())
+    current = periods.pop(current_start, {})
+    names = set(current).union(*periods.values())
     bottom_order = {"Screen": 1, "Sleep": 2}
     productive = names - bottom_order.keys()
 
@@ -62,24 +75,30 @@ def progress_rows(intervals, now, match_day_type=True, metrics=()):
         def total(values):
             return sum(values.get(name, 0) for name in categories)
 
-        average = sum(map(total, daily.values())) / len(daily) if len(daily) >= 2 else None
+        average = sum(map(total, periods.values())) / len(periods) if len(periods) >= 2 else None
         return ProgressRow(label, total(current), average)
 
     rows = [row(name, [name]) for name in names]
     rows = [r for r in rows if r.today or r.average]
     rows.sort(key=lambda r: (bottom_order.get(r.name, 0), -(r.average or 0), -r.today, r.name))
-    return [row("Productivity", productive), *rows], len(daily)
+    return [row("Productivity", productive), *rows], len(periods)
 
 
-def load_progress(user_id, now, match_day_type):
+def load_progress(user_id, now, *, weekly=False):
     today = now.date()
-    first, end = today - timedelta(days=28), today + timedelta(days=1)
+    first = _period_start(today, weekly) - timedelta(weeks=4)
+    end = today + timedelta(days=1)
     tasks = load_calendar_tasks(user_id, first, end)
     totals = load_progress_metrics(user_id, first, end)
-    metrics = ((pd.Timestamp(r.date).date(), r.category, float(r.minutes)) for r in totals.itertuples())
+    metrics = []
+    for row in totals.itertuples():
+        day = pd.Timestamp(row.date).date()
+        if row.untimed and row.category != "Sleep" and not (weekly and day.weekday() < today.weekday()):
+            continue
+        metrics.append((day, row.category, float(row.minutes)))
     intervals = [(r.category, pd.Timestamp(r.start_at).to_pydatetime(), pd.Timestamp(r.end_at).to_pydatetime())
                  for r in tasks.dropna(subset=["category", "start_at", "end_at"]).itertuples()]
     running = load_current_task(user_id)
     if running:
         intervals.append((running["category_name"], datetime.fromtimestamp(running["started_epoch"]), now))
-    return progress_rows(intervals, now, match_day_type, metrics)
+    return progress_rows(intervals, now, metrics, weekly=weekly)

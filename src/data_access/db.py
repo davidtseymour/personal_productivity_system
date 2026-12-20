@@ -142,7 +142,7 @@ def load_calendar_tasks(user_id: str, start: date, end: date) -> pd.DataFrame:
 def load_progress_metrics(user_id: str, start: date, end: date) -> pd.DataFrame:
     """Daily time credits by category in the half-open progress window."""
     query = text("""
-        SELECT v.date, c.category_name AS category, SUM(v.value_num * m.to_minutes_factor) AS minutes
+        SELECT v.date, c.category_name AS category, SUM(v.value_num * m.to_minutes_factor) AS minutes, FALSE AS untimed
         FROM daily_metric_values v
         JOIN metric_definitions m ON m.user_id = v.user_id AND m.metric_key = v.metric_key
         JOIN user_categories c ON c.user_id = m.user_id AND c.category_id = m.category_id
@@ -150,11 +150,11 @@ def load_progress_metrics(user_id: str, start: date, end: date) -> pd.DataFrame:
           AND m.to_minutes_factor IS NOT NULL AND v.value_num IS NOT NULL
         GROUP BY v.date, c.category_name
         UNION ALL
-        SELECT t.date, c.category_name, SUM(t.duration_min)
+        SELECT t.date, c.category_name, SUM(t.duration_min), TRUE AS untimed
         FROM task_data t
         JOIN user_categories c ON c.user_id = t.user_id AND c.category_id = t.category_id
         WHERE t.user_id = :user_id AND t.date >= :start AND t.date < :end
-          AND c.category_name = 'Sleep' AND t.duration_min IS NOT NULL
+          AND t.duration_min IS NOT NULL
           AND (t.start_at IS NULL OR t.end_at IS NULL)
         GROUP BY t.date, c.category_name
     """)

@@ -44,19 +44,52 @@ class TodayProgress(unittest.TestCase):
 
         app = Dash(__name__)
         register_home_callbacks(app)
-        refresh = app.callback_map["progress-body.children"]["callback"].__wrapped__
+        refresh = next(v["callback"].__wrapped__ for k, v in app.callback_map.items() if "progress-body.children" in k)
         with patch("src.callbacks.pages.home.load_progress") as load, \
              patch("src.callbacks.pages.home.fetch_user_categories_sort_order_rows", return_value=[]):
-            load.side_effect = lambda user, now, match_day_type: progress_rows(intervals, saturday, match_day_type)
-            for period in ("matched", "all", None, "weekday"):
-                with self.subTest(period=period):
-                    caption, table = refresh(period, 0, None, "u", "u")
-                    rows = table.children.children[1].children
-                    names = [row.children[0].children.children for row in rows]
-                    expected = ["A", "B"] if period == "all" else ["B", "A"]
-                    self.assertEqual(names, ["Productivity", *expected])
-                    self.assertIn("28 prior days" if period == "all" else "8 prior days", caption.children)
-                    self.assertEqual(rows[1].children[3].children, "3.86" if period == "all" else "3.00")
+            load.side_effect = lambda user, now, **options: progress_rows(intervals, saturday, **options)
+            with patch("src.callbacks.pages.home.datetime") as clock:
+                clock.now.return_value = saturday
+                caption, table = refresh("today", 0, None, "u", "u")
+            rows = table.children.children[1].children
+            names = [row.children[0].children.children for row in rows]
+            self.assertEqual(names, ["Productivity", "B", "A"])
+            self.assertIn("8 prior weekend days", caption.children)
+            self.assertEqual(rows[1].children[3].children, "3.00")
+
+            caption, table = refresh("week", 0, None, "u", "u")
+            self.assertIn("4 prior weeks", caption.children)
+            self.assertIn("This week", str(table))
+
+    def test_week_to_date_clips_the_final_day_and_counts_full_earlier_days(self):
+        now = datetime(2026, 5, 27, 12)  # Wednesday
+        intervals, metrics = [], []
+        for offset in range(6):
+            cutoff = now - timedelta(weeks=offset)
+            monday = cutoff - timedelta(days=2)
+            intervals.extend([
+                ("A", monday + timedelta(hours=6), monday + timedelta(hours=8)),
+                ("B", cutoff - timedelta(hours=1), cutoff + timedelta(hours=3)),
+                ("Later", cutoff + timedelta(days=1), cutoff + timedelta(days=1, hours=3)),
+            ])
+            metrics.extend([(monday.date(), "A", 60), (cutoff.date(), "B", 120),
+                            (cutoff.date(), "Sleep", 480)])
+        rows, count = progress_rows(intervals, now, metrics=metrics, weekly=True)
+        self.assertEqual(count, 4)
+        self.assertEqual([(r.name, r.today, r.average) for r in rows], [
+            ("Productivity", 6, 5), ("A", 3, 3), ("B", 3, 2), ("Sleep", 8, 8),
+        ])
+
+    def test_week_boundaries_and_empty_weeks(self):
+        monday = datetime(2026, 6, 1)
+        overnight = [("A", monday - timedelta(hours=1), monday + timedelta(hours=2))]
+        rows, count = progress_rows(overnight, monday + timedelta(hours=1), weekly=True)
+        self.assertEqual((rows[0].today, rows[0].average, count), (1, None, 0))
+        sunday = monday + timedelta(days=6, hours=12)
+        metrics = [(monday.date() - timedelta(weeks=n), "B", n * 60) for n in (1, 2, 4, 5)]
+        rows, count = progress_rows([], sunday, metrics=metrics, weekly=True)
+        self.assertEqual(count, 3)
+        self.assertAlmostEqual(rows[0].average, 7 / 3)
 
     def test_completed_and_partial_tasks_use_same_cutoff(self):
         intervals = [
@@ -83,13 +116,15 @@ class TodayProgress(unittest.TestCase):
                 end = now - timedelta(days=days_ago)
                 hours = 2 if end.weekday() >= 5 else 1
                 intervals.append(("A", end - timedelta(hours=hours), end))
-            rows, count = progress_rows(intervals, now, match_day_type=True)
+            rows, count = progress_rows(intervals, now)
             self.assertEqual(count, 8 if weekend else 20)
             self.assertEqual(rows[0].average, 2 if weekend else 1)
             self.assertEqual(rows[0].today, rows[0].average)
-            self.assertEqual(progress_rows(intervals, now, match_day_type=False)[1], 28)
-            card = progress_card("u", now.date())
-            self.assertIn("Weekends only" if weekend else "Weekdays only", str(card))
+
+    def test_progress_has_only_the_view_toggle(self):
+        card = progress_card("u")
+        self.assertNotIn("progress-period", str(card))
+        self.assertIn("Week to date", str(card))
 
     def test_midnight_and_insufficient_history(self):
         midnight = NOW.replace(hour=0, minute=0)
@@ -114,7 +149,7 @@ class TodayProgress(unittest.TestCase):
         ]
         for hour in (0, 6, 12, 18):
             now = NOW.replace(hour=hour, minute=0)
-            rows, count = progress_rows([], now, True, metrics)
+            rows, count = progress_rows([], now, metrics)
             self.assertEqual(count, 2)
             self.assertEqual(rows[0].today, 1)
             self.assertEqual(rows[0].average, 3 * hour / 24)
@@ -130,7 +165,7 @@ class TodayProgress(unittest.TestCase):
         for days_ago, hours in [(0, 8), (6, 9), (7, 7), (1, 5)]:
             wake = now - timedelta(days=days_ago)
             nights.append(("Sleep", wake - timedelta(hours=hours), wake))
-        rows, count = progress_rows(nights, now, True)
+        rows, count = progress_rows(nights, now)
         self.assertEqual(count, 2)
         self.assertEqual((rows[0].today, rows[0].average), (0, 0))
         self.assertEqual((rows[1].today, rows[1].average), (8, 8))
@@ -161,11 +196,21 @@ class TodayProgress(unittest.TestCase):
                 VALUES ('u','2026-05-29',3,480), ('u','2026-05-28',3,420), ('u','2026-05-27',3,540)
             """)
         start_current_task("u", 1, "A", "B", "", NOW - timedelta(minutes=15))
-        rows, count = load_progress("u", NOW, False)
+        rows, count = load_progress("u", NOW)
         self.assertEqual((rows[0].today, count), (1.75, 2))
         self.assertAlmostEqual(rows[0].average, 12.5 / 24)
         sleep = next(r for r in rows if r.name == "Sleep")
         self.assertEqual((sleep.today, sleep.average), (8, 8))
+        with engine.begin() as conn:
+            conn.exec_driver_sql("""
+                INSERT INTO task_data (user_id, category_id, date, duration_min)
+                VALUES ('u',1,'2026-05-28',60), ('u',1,'2026-05-29',90),
+                       ('u',1,'2026-04-27',120), ('u',1,'2026-05-08',180),
+                       ('u',1,'2026-05-11',60)
+            """)
+        weekly, count = load_progress("u", NOW, weekly=True)
+        self.assertEqual(count, 2)
+        self.assertEqual((weekly[0].today, weekly[0].average), (4.75, 1.5))
         settings = home_settings("u", [], NOW.date())
         self.assertIn("progress", settings["cards"])
         settings["cards"].remove("progress")
