@@ -30,7 +30,7 @@ def validate_settings(settings, categories):
     productive, screen = set(settings["productive"]), set(settings["screen"])
     if productive & screen:
         raise ValueError("Remove the overlapping category from one of the two lists.")
-    if (productive | screen) - {c["category_id"] for c in categories}:
+    if (productive | screen | set(settings.get("category_cards", []))) - {c["category_id"] for c in categories}:
         raise ValueError("Choose categories belonging to this user.")
 
 

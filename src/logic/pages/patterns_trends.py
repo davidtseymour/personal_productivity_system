@@ -417,7 +417,8 @@ def metric_series(user_id, period, today, selected):
     return result
 
 
-def productivity_series(user_id: str, period: str, today: dt.date) -> pd.DataFrame:
+def time_series(user_id: str, period: str, today: dt.date, category_ids=()) -> pd.DataFrame:
+    """Build productivity and selected category trends from one set of daily totals."""
     start = trend_start(period, today)
     first = start - dt.timedelta(days=6) if start else dt.date.min
     summary = load_weekly_summary_minutes_by_day(user_id, first, (today - first).days)
@@ -425,8 +426,16 @@ def productivity_series(user_id: str, period: str, today: dt.date) -> pd.DataFra
         return pd.DataFrame()
     # Match Today's Summary rounding. A logged day with only Sleep or Screen earns zero.
     excluded = summary["category_name"].isin(["Sleep", "Screen"])
-    summary["productivity"] = summary["total_minutes"].fillna(0).round().mask(excluded, 0)
-    daily = summary.groupby(pd.to_datetime(summary["date"]))[["productivity"]].sum() / 60
+    minutes = summary["total_minutes"].fillna(0).round()
+    dates = pd.to_datetime(summary["date"])
+    daily = minutes.mask(excluded, 0).groupby(dates).sum().to_frame("productivity")
+    if category_ids:
+        # A category with no time on a logged day counts as zero. Entirely unlogged days stay gaps.
+        totals = minutes.groupby([dates, summary["category_id"]]).sum().unstack()
+        for category_id in category_ids:
+            if category_id in totals:
+                daily[f"category_{category_id}"] = totals[category_id].fillna(0)
+    daily = daily / 60
     return _daily_trend(daily, start, today)
 
 

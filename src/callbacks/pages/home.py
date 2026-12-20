@@ -5,13 +5,15 @@ from dash.exceptions import PreventUpdate
 
 from src.data_access.screen_budget import home_settings, save_settings
 from src.data_access.settings import fetch_user_categories_sort_order_rows
+from src.layout.pages.today_progress import progress_body
+from src.logic.pages.today_progress import load_progress
 from src.layout.pages.home import (
     QUICK_PERIODS, home_cards, home_period, metric_specs, settings_fields, trend_cards, visible_cards,
 )
 
 
 def register_home_callbacks(app: Dash):
-    fields = ("cards", "health_period", "start", "opening", "cap", "warning", "ratio", "productive", "screen")
+    fields = ("cards", "category_cards", "health_period", "start", "opening", "cap", "warning", "ratio", "productive", "screen")
 
     @app.callback(
         Output("home-modal", "is_open"), Output("home-fields", "children"),
@@ -31,13 +33,26 @@ def register_home_callbacks(app: Dash):
             settings = home_settings(user_id, categories, date.today())
             return True, settings_fields(settings, categories, metric_specs(user_id)), "", no_update
         settings = dict(zip(fields, values))
-        for key in ("productive", "screen", "cards"):
+        for key in ("productive", "screen", "cards", "category_cards"):
             settings[key] = settings[key] or []
         try:
             save_settings(user_id, settings, categories)
         except ValueError as error:
             return True, no_update, str(error), no_update
         return False, no_update, "", datetime.now().isoformat()
+
+    @app.callback(
+        Output("progress-body", "children"),
+        Input("progress-period", "value"), Input("home-clock", "n_intervals"),
+        Input("timer-edit-saved", "data"),
+        State("home-owner", "data"), State("user-id", "data"),
+    )
+    def refresh_progress(period, ticks, edited, owner, user_id):
+        if not user_id or user_id != owner:
+            raise PreventUpdate
+        now = datetime.now()
+        rows, count = load_progress(user_id, now, match_day_type=period != "all")
+        return progress_body(rows, count, now, fetch_user_categories_sort_order_rows(user_id))
 
     @app.callback(
         Output("home-content", "children"), Output("home-today", "data"),
@@ -65,8 +80,8 @@ def register_home_callbacks(app: Dash):
             save_settings(user_id, settings, categories)
             # Only replace the trend cards to leave the budget untouched.
             patch = Patch()
-            offset = int("budget" in settings["cards"])
-            for index, card in enumerate(trend_cards(user_id, settings, today), offset):
+            offset = sum(key in settings["cards"] for key in ("budget", "progress"))
+            for index, card in enumerate(trend_cards(user_id, settings, today, categories=categories), offset):
                 patch[index] = card
             return patch, no_update
-        return home_cards(user_id, settings, today), today.isoformat()
+        return home_cards(user_id, settings, today, categories=categories), today.isoformat()

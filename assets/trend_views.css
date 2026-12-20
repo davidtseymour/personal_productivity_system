@@ -94,3 +94,38 @@
     gap: .35rem .75rem;
     overflow-wrap: anywhere;
 }
+
+.today-progress-card { grid-column: 1; }
+.today-progress-card:has(.progress-comparison tbody tr:nth-child(5)) {
+    grid-row: span 2;
+}
+.progress-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 9rem;
+    height: 0;
+}
+.progress-scroll { overflow: auto; scrollbar-width: thin; }
+.progress-comparison {
+    width: 100%;
+    font-size: .81rem;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+.progress-comparison :is(td, th) { padding: .125rem .25rem; white-space: nowrap; }
+.progress-comparison thead { position: sticky; top: 0; background: var(--bs-body-bg); z-index: 1; }
+.progress-comparison thead th { color: var(--bs-secondary-color); font-weight: 500; }
+.progress-comparison th:first-child { padding-left: 0; text-align: left; }
+.progress-comparison tbody th { font-weight: 400; }
+.progress-comparison tbody th span {
+    display: block;
+    max-width: 7rem;
+    text-overflow: ellipsis;
+    overflow: hidden;
+}
+.progress-comparison tbody tr:first-child > * { font-weight: 600; border-bottom: 1px solid var(--bs-border-color); }
+.progress-comparison td:nth-child(2) { width: 100%; padding-inline: .5rem; }
+.progress-track { position: relative; height: .45rem; min-width: 3rem; background: var(--bs-tertiary-bg); }
+.progress-track, .progress-actual { border-radius: .2rem; }
+.progress-actual { display: block; height: 100%; }
+.progress-marker { position: absolute; top: -.16rem; bottom: -.16rem; width: 2px; background: var(--bs-body-color); }

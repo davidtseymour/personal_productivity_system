@@ -7,10 +7,11 @@ from src.data_access.db import get_daily_metrics_definitions
 from src.data_access.screen_budget import home_settings, load_budget
 from src.data_access.settings import fetch_user_categories_sort_order_rows
 from src.helpers.general import fmt_h_m
+from src.layout.pages.today_progress import progress_card
 from src.layout.pages.trend_views import HEALTH_PERIODS, metric_chart
-from src.logic.pages.category_colors import PLOTLY_COLORWAY
+from src.logic.pages.category_colors import PLOTLY_COLORWAY, category_palette
 from src.logic.pages.daily_metric import metric_specs_by_key
-from src.logic.pages.patterns_trends import HEALTH_KEYS, metric_series, productivity_series
+from src.logic.pages.patterns_trends import HEALTH_KEYS, metric_series, time_series
 
 
 METRIC_PREFIX = "metric:"
@@ -88,6 +89,7 @@ def metric_specs(user_id):
 def settings_fields(settings, categories, specs):
     options = [{"label": c["category_name"], "value": c["category_id"]} for c in categories]
     card_options = [{"label": "Screen budget", "value": "budget"},
+                    {"label": "Today’s Progress", "value": "progress"},
                     {"label": "Productivity score", "value": "productivity"}]
     card_options.extend({"label": spec["display_name"] or key, "value": METRIC_PREFIX + key}
                         for key, spec in specs.items())
@@ -96,6 +98,11 @@ def settings_fields(settings, categories, specs):
         html.H6("Visible cards"),
         dbc.Checklist(id="home-cards", options=card_options,
                       value=[key for key in visible_cards(settings) if key in available],
+                      switch=True, className="home-card-options"),
+        html.H6("Category cards", className="mt-3"),
+        dbc.Checklist(id="home-category_cards", options=options,
+                      value=[c["category_id"] for c in categories
+                             if c["category_id"] in settings.get("category_cards", [])],
                       switch=True, className="home-card-options"),
         dbc.Label("Trend period", html_for="home-health_period", className="small mt-3"),
         dbc.Select(id="home-health_period", options=HOME_PERIODS, value=home_period(settings)),
@@ -120,7 +127,7 @@ def settings_fields(settings, categories, specs):
     ]
 
 
-def home_cards(user_id, settings, today, specs=None):
+def home_cards(user_id, settings, today, specs=None, categories=None):
     cards = []
     if "budget" in settings["cards"]:
         history = load_budget(user_id, settings, today)
@@ -128,18 +135,32 @@ def home_cards(user_id, settings, today, specs=None):
             html.H6([html.I(className="bi bi-display me-2"), "Screen budget"], className="mb-3"),
             budget_summary(history, settings),
         ])))
-    cards.extend(trend_cards(user_id, settings, today, specs))
+    if "progress" in settings["cards"]:
+        cards.append(progress_card(user_id, today))
+    cards.extend(trend_cards(user_id, settings, today, specs, categories))
     return cards or [html.P("Choose cards in Customize.", className="text-muted")]
 
 
-def trend_cards(user_id, settings, today, specs=None):
+def trend_cards(user_id, settings, today, specs=None, categories=None):
     visible = visible_cards(settings)
     period = home_period(settings)
     charts = []
-    if "productivity" in visible:
-        data = productivity_series(user_id, period, today)
-        charts.append(metric_chart(data, "productivity", "Productivity score", " h", "#16816c",
-                                   daily_format=".2f", average_format=".2f", smoothed_only=True))
+    selected_ids = settings.get("category_cards", [])
+    if "productivity" in visible or selected_ids:
+        data = time_series(user_id, period, today, selected_ids)
+        if "productivity" in visible:
+            charts.append(metric_chart(data, "productivity", "Productivity score", " h", "#16816c",
+                                       average_format=".2f", smoothed_only=True))
+        if selected_ids:
+            if categories is None:
+                categories = fetch_user_categories_sort_order_rows(user_id)
+            colors = category_palette(categories)
+            for category in categories:
+                category_id = category["category_id"]
+                if category_id in selected_ids:
+                    name = category["category_name"].strip()
+                    charts.append(metric_chart(data, f"category_{category_id}", name, " h", colors[name],
+                                               average_format=".2f", smoothed_only=True))
     if any(key.startswith(METRIC_PREFIX) for key in visible):
         if specs is None:
             specs = metric_specs(user_id)
@@ -183,9 +204,9 @@ def create_home_page(user_id):
         dcc.Store(id="home-settings-saved"),
         dcc.Store(id="home-today", data=today.isoformat()),
         dcc.Interval(id="home-clock", interval=60000),
-        html.Div(home_cards(user_id, settings, today, specs), id="home-content", className="d-grid gap-3",
+        html.Div(home_cards(user_id, settings, today, specs, categories), id="home-content", className="d-grid gap-3",
                  style={"gridTemplateColumns": "repeat(auto-fit, minmax(min(100%, 26rem), 1fr))",
-                        "gridAutoRows": "1fr"}),
+                        "gridAutoRows": "1fr", "gridAutoFlow": "row dense"}),
         dbc.Modal([
             dbc.ModalHeader(dbc.ModalTitle("Customize Home"), close_button=False),
             dbc.ModalBody([

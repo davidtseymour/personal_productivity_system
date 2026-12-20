@@ -35,14 +35,17 @@ def home_settings(user_id, categories, today):
                 ON CONFLICT (user_id) DO NOTHING
             """), params)
             saved = conn.execute(query, params).scalar_one()
-    return json.loads(saved)
+    settings = json.loads(saved)
+    if settings.get("cards_version", 0) < 2 and "progress" not in settings["cards"]:
+        settings["cards"].append("progress")
+    return settings
 
 
 def save_settings(user_id, settings, categories):
     validate_settings(settings, categories)
     with db.load_sql_engine().begin() as conn:
         conn.execute(text("UPDATE home_settings SET preferences = :prefs WHERE user_id = :user"),
-                     {"user": user_id, "prefs": json.dumps(settings | {"cards_version": 1})})
+                     {"user": user_id, "prefs": json.dumps(settings | {"cards_version": 2})})
 
 
 def load_budget(user_id, settings, today):

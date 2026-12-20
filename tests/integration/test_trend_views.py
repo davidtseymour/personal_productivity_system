@@ -1,3 +1,5 @@
+"""Trend tests use synthetic activity and health readings in an isolated database."""
+
 import unittest
 from datetime import date
 from math import isnan
