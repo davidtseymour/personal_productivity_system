@@ -24,7 +24,7 @@ TOASTS = {
 
     # GENERAL
     "VALIDATION_ERROR": {"status": "danger", "message": "Validation error"},
-    "TIME_CONSISTENCY_ERROR": {"status": "danger", "message": "Time Consistency Error"},
+    "TIME_CONSISTENCY_ERROR": {"status": "danger", "message": "Enter both times, or a start or end time plus a positive duration."},
     "CATEGORY_ERROR": {"status": "danger", "message": "Category Consistency Error"},
 }
 

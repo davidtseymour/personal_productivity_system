@@ -160,6 +160,9 @@ def determine_missing_times(
     start_dt = combine_datetime(start_date, start_time)
     end_dt = combine_datetime(end_date, end_time)
 
+    if start_dt is None and end_dt is None:
+        return None, None, None
+
     # Parse hours/minutes as ints
     h_val = None
     m_val = None

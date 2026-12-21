@@ -9,7 +9,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.pool import StaticPool
 
 from src.callbacks.current_task import register_current_task_callbacks
-from src.callbacks.navigation import register_navigation_callbacks
+from src.callbacks.navigation import register_navigation_callbacks, render_recent_task
+from src.data_access.db import load_recent_task_data, load_task_db
+from src.helpers.task_adapters import task_row_to_form_initial
 from src.data_access.current_task import finish_current_task, load_current_task, start_current_task, update_current_task
 
 
@@ -37,6 +39,27 @@ class TestCurrentTask(unittest.TestCase):
     def start(self):
         start_current_task("u", 1, "Code", "Review", "Notes", self.started)
         return load_current_task("u")["token"]
+
+    def test_recent_tasks_with_missing_times(self):
+        self.enterContext(patch("src.data_access.db.load_sql_engine", return_value=self.engine))
+        with self.engine.begin() as conn:
+            conn.exec_driver_sql("""
+                INSERT INTO task_data (user_id, category_id, date, start_at, end_at, duration_min) VALUES
+                ('u', 1, '2026-05-02', NULL, NULL, 85),
+                ('u', 1, '2026-05-03', '2026-05-03 09:00:00', '2026-05-03 09:30:00', 30),
+                ('u', 1, '2026-05-01', '2026-05-01 10:00:00', NULL, NULL)
+            """)
+        recent = load_recent_task_data("u")
+        self.assertEqual(recent.task_id.tolist(), [2, 1, 3])
+        items = render_recent_task(recent).children
+        self.assertIn("09:00 AM – 09:30 AM", str(items[0]))
+        self.assertIn("1h 25m", str(items[1]))
+        self.assertIn("Time unavailable", str(items[2]))
+        initial = task_row_to_form_initial(load_task_db(1, "u"))
+        for field in ("start", "end"):
+            self.assertEqual(initial[field + "_date"], "2026-05-02")
+            self.assertEqual(initial[field + "_time"], "")
+        self.assertEqual((initial["duration_hours"], initial["duration_minutes"]), ("1", "25"))
 
     def test_play_recent_task_creates_a_separate_timer_for_the_owner(self):
         self.enterContext(patch("src.data_access.db.load_sql_engine", return_value=self.engine))

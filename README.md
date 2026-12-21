@@ -29,7 +29,7 @@ average, and Diff is actual hours minus the average.
 - **Week to date** compares Monday through now with the same window in each
   of the previous four weeks. For example, at noon on Wednesday, each window
   covers all of Monday and Tuesday and Wednesday through noon. Completed days
-  include duration-only tasks and full Daily Metrics.
+  include full Daily Metrics and any legacy tasks with only a duration.
 
 The benchmark averages windows with at least one eligible record and requires
 two such days or weeks. A partially logged week contributes its recorded
@@ -38,7 +38,7 @@ hours. A day with only later timed tasks counts as zero so far.
 Progress counts overlapping activities separately. Productivity excludes
 Sleep and Screen. Sleep always counts in full on the wake-up date for timed
 entries or the recorded date for durations and metrics. Other timed tasks
-split at midnight. For the final, partial day, duration-only tasks outside
+split at midnight. For the final, partial day, legacy duration-only tasks outside
 Sleep are excluded. Daily Metrics that convert to minutes count in full today
 and are prorated on the corresponding historical day (50% at noon).
 
@@ -81,6 +81,11 @@ Days without productive records earn no credit.
 The database role needs permission to create `home_settings` on first use.
 
 ## Timing a task
+
+Completed tasks require a start and end time. Enter both, or enter either
+time and a positive duration to calculate the other. Use Daily Metrics for
+daily totals without a time range. Older tasks with missing times can still
+be viewed. Supply the missing timing information when editing them.
 
 On Log Time, choose a Quick Log preset or enter a category, subcategory and activity.
 Leave the end time and duration empty. Click **Start Task** to begin now, or supply

@@ -2,13 +2,15 @@ import unittest
 from datetime import datetime
 from unittest.mock import patch
 
+import pandas as pd
 from dash import Dash, no_update
 from sqlalchemy import text
 from sqlalchemy.exc import NoResultFound
 
 from src.callbacks.pages.calendar import register_calendar_callbacks
 from src.data_access.current_task import load_current_task, start_current_task
-from src.data_access.db import delete_task_sql, load_task_db, update_task
+from src.data_access.db import change_task_times, delete_task_sql, insert_task, load_task_db, update_task
+from src.helpers.general import determine_missing_times
 from src.logic.pages.calendar import calendar_times, changed_times, selected_times
 from tests.integration.test_current_task import timer_test_engine
 
@@ -43,6 +45,35 @@ class TestCalendarEditor(unittest.TestCase):
     def count(self):
         with self.engine.connect() as conn:
             return conn.scalar(text("SELECT COUNT(*) FROM task_data"))
+
+    def test_task_writes_require_a_complete_ordered_range(self):
+        self.save("09:00", "10:00")
+        task = load_task_db(1, "u")
+        start, end = task["start_at"], task["end_at"]
+        for a, b in [(None, None), (start, None), (pd.NaT, end), (end, start), (start, start)]:
+            with self.subTest(start=a, end=b):
+                row = dict(task, user_id="u", start_at=a, end_at=b)
+                with self.assertRaises(ValueError):
+                    insert_task(row)
+                with self.assertRaises(ValueError):
+                    update_task(1, row, "u")
+                with self.assertRaises(ValueError):
+                    change_task_times("u", task, row)
+        self.assertEqual(self.count(), 1)
+        self.assertEqual(load_task_db(1, "u"), task)
+
+    def test_duration_needs_one_time_and_can_cross_midnight(self):
+        day, following = "2026-01-01", "2026-01-02"
+        now = datetime(2026, 1, 3)
+        form = dict(start_date=day, end_date=following, start_time="", end_time="", hours="", minutes="30")
+        self.assertEqual(determine_missing_times(day, "", following, "", "", "30"), (None, None, None))
+        with self.assertRaises(ValueError):
+            calendar_times(form, None, now)
+        expected = (30, datetime(2026, 1, 1, 23, 45), datetime(2026, 1, 2, 0, 15))
+        for start, end in [("23:45", ""), ("", "00:15")]:
+            self.assertEqual(determine_missing_times(day, start, following, end, "", "30"), expected)
+            times = calendar_times(dict(form, start_time=start, end_time=end), None, now)
+            self.assertEqual((times["duration_min"], times["start_at"], times["end_at"]), expected)
 
     def test_overlap_confirmation_is_bound_to_selected_times(self):
         self.save("09:00", "10:00")

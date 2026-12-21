@@ -12,6 +12,7 @@ from sqlalchemy.exc import NoResultFound, SQLAlchemyError
 from src.callbacks.overlays import populate_edit_task_modal
 from src.data_access.current_task import start_current_task
 from src.data_access.db import delete_task_sql, load_task_db, update_task
+from src.helpers.general import fmt_h_m
 from src.helpers.task_adapters import task_row_to_form_initial
 from src.helpers.update_events import build_update_event
 from src.layout.navigation import render_today_summary_table, sidebar_task_details
@@ -38,12 +39,18 @@ def render_recent_task(df_recent: pd.DataFrame | None, *, running: bool = False)
 
     items = []
     for _, row in df_recent.iterrows():
+        if pd.notna(row["start_at"]) and pd.notna(row["end_at"]):
+            time_label = f"{row['start_at'].strftime('%I:%M %p')} – {row['end_at'].strftime('%I:%M %p')}"
+        elif pd.notna(row.get("duration_min")):
+            time_label = fmt_h_m(row["duration_min"])
+        else:
+            time_label = "Time unavailable"
         items.append(
             dbc.ListGroupItem(
                 html.Div(
                     [
                         sidebar_task_details(
-                            f"{row['start_at'].strftime('%I:%M %p')} – {row['end_at'].strftime('%I:%M %p')}",
+                            time_label,
                             row["category"], row["subcategory"], row["activity"],
                         ),
                         # Right actions (hidden by default)
@@ -203,7 +210,9 @@ def register_navigation_callbacks(app: Dash) -> None:
                 )
                 return *update_toast(updated_t), False, [], None, update_event
 
-            validation_error_t = toast("VALIDATION_ERROR")
+            entries = edit_task_inputs.get("entries") or {}
+            has_times = entries.get("start_at") and entries.get("end_at")
+            validation_error_t = toast("VALIDATION_ERROR" if has_times else "TIME_CONSISTENCY_ERROR")
             return *update_toast(validation_error_t), no_update, no_update, no_update, no_update
 
         raise PreventUpdate

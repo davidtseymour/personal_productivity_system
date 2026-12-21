@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from sqlalchemy import Engine, text
 
-from src.data_access.db import INSERT_TASK, load_sql_engine
+from src.data_access.db import insert_task, load_sql_engine
 
 
 @lru_cache(maxsize=1)
@@ -109,8 +109,8 @@ def finish_current_task(
         if end_at <= started:
             raise ValueError("The end time must be after the start time.")
         elapsed = end_at.timestamp() - row["started_epoch"]
-        conn.execute(INSERT_TASK, {
+        insert_task({
             **row, "user_id": user_id, "date": started.date(), "start_at": started,
             "end_at": end_at, "duration_min": max(1, int(elapsed / 60 + 0.5)),
-        })
+        }, connection=conn)
         return started

@@ -6,7 +6,7 @@ from typing import Any
 from dateutil.relativedelta import relativedelta
 from dotenv import load_dotenv
 import pandas as pd
-from sqlalchemy import Date, DateTime, Engine, bindparam, create_engine, text
+from sqlalchemy import Connection, Date, DateTime, Engine, bindparam, create_engine, text
 
 load_dotenv()
 
@@ -248,6 +248,7 @@ def load_recent_task_data(user_id: str, n: int = 5) -> pd.DataFrame:
             td.task_id,
             td.start_at,
             td.end_at,
+            td.duration_min,
             uc.category_name AS category,
             td.subcategory,
             td.activity
@@ -256,10 +257,11 @@ def load_recent_task_data(user_id: str, n: int = 5) -> pd.DataFrame:
           ON uc.user_id = td.user_id
          AND uc.category_id = td.category_id
         WHERE td.user_id = :user_id
-        ORDER BY td.start_at DESC, td.task_id DESC
+        ORDER BY td.date DESC NULLS LAST, td.start_at DESC NULLS LAST, td.task_id DESC
         LIMIT :n
     """)
-    return pd.read_sql(query, con=engine, params={"user_id": user_id, "n": int(n)})
+    return pd.read_sql(query, con=engine, params={"user_id": user_id, "n": int(n)},
+                       parse_dates=["start_at", "end_at"])
 
 
 def load_quick_log_tasks(user_id: str, *, now: datetime | None = None) -> list[dict[str, Any]]:
@@ -384,7 +386,18 @@ def load_tasks_for_date_range(
     )
 
 
-INSERT_TASK = text("""
+def _require_task_range(row: dict[str, Any]) -> None:
+    # Dash stores serialize datetimes as ISO strings.
+    start, end = row.get("start_at"), row.get("end_at")
+    if isinstance(start, str):
+        start = datetime.fromisoformat(start)
+    if isinstance(end, str):
+        end = datetime.fromisoformat(end)
+    if pd.isna(start) or pd.isna(end) or end <= start:
+        raise ValueError("Completed tasks require a start time and a later end time.")
+
+
+_INSERT_TASK = text("""
     INSERT INTO task_data (
         date, subcategory, activity,
         start_at, end_at, duration_min, notes, user_id, category_id
@@ -396,12 +409,17 @@ INSERT_TASK = text("""
 """)
 
 
-def insert_task(row_dict: dict[str, Any]) -> None:
+def insert_task(row_dict: dict[str, Any], *, connection: Connection | None = None) -> None:
+    _require_task_range(row_dict)
+    if connection is not None:
+        connection.execute(_INSERT_TASK, row_dict)
+        return
     with load_sql_engine().begin() as conn:
-        conn.execute(INSERT_TASK, row_dict)
+        conn.execute(_INSERT_TASK, row_dict)
 
 
 def update_task(task_id: int, row_dict: dict[str, Any], user_id: str) -> None:
+    _require_task_range(row_dict)
     engine = load_sql_engine()
     with engine.begin() as conn:
         result = conn.execute(
@@ -430,6 +448,7 @@ def update_task(task_id: int, row_dict: dict[str, Any], user_id: str) -> None:
 
 def change_task_times(user_id: str, task: dict[str, Any], times: dict[str, Any]) -> None:
     """A drag must not overwrite notes, labels, or another tab's timing changes."""
+    _require_task_range(times)
     with load_sql_engine().begin() as conn:
         result = conn.execute(text("""
             UPDATE task_data

@@ -1,6 +1,8 @@
 from datetime import date, datetime, timedelta
 from typing import Any
 
+import pandas as pd
+
 from src.helpers.validate_tasks import validate_process_time_inputs
 
 
@@ -34,7 +36,8 @@ def calendar_times(
     # Minute-resolution inputs must not truncate an unchanged timer entry.
     if original and not values["hours"] and not values["minutes"]:
         if all(
-            original[f"{key}_at"].strftime("%Y-%m-%d %H:%M") == f"{values[key + '_date']} {values[key + '_time']}"
+            pd.notna(original[f"{key}_at"])
+            and original[f"{key}_at"].strftime("%Y-%m-%d %H:%M") == f"{values[key + '_date']} {values[key + '_time']}"
             for key in ("start", "end")
         ):
             return {key: original[key] for key in ("date", "start_at", "end_at", "duration_min")}
@@ -49,7 +52,7 @@ def calendar_times(
 def changed_times(task: dict[str, Any], change: dict[str, Any], now: datetime) -> dict[str, Any]:
     """Resolve a drop against the full task, including portions outside the displayed week."""
     start, end = task["start_at"], task["end_at"]
-    if [start.isoformat(), end.isoformat()] != change["expected"]:
+    if pd.isna(start) or pd.isna(end) or [start.isoformat(), end.isoformat()] != change["expected"]:
         raise ValueError("This task has changed. Refresh the calendar before adjusting it.")
 
     action = change["action"]
